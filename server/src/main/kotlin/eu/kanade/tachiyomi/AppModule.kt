@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addSingleton
@@ -24,6 +25,8 @@ class AppModule(
     @OptIn(ExperimentalSerializationApi::class)
     override fun InjektRegistrar.registerInjectables() {
         addSingleton(app)
+        // Register the base type that extensions request from Injekt.
+        addSingleton<ProtoBuf>(ProtoBuf)
 
         addSingletonFactory { NetworkHelper(app) }
         addSingletonFactory { JavaScriptEngine(app) }

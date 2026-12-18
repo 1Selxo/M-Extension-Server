@@ -29,7 +29,7 @@ permissions:
   contents: write
 
 env:
-  RUNTIME_RELEASE_TAG: ios-runtime-v19
+  RUNTIME_RELEASE_TAG: ios-runtime-v20
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx2g
 
 jobs:
@@ -125,15 +125,14 @@ jobs:
         with:
           tag_name: ${{ env.RUNTIME_RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: M-Extension-Server embedded iOS runtime v19
+          name: M-Extension-Server embedded iOS runtime v20
           body: |
-            Headless build of M-Extension-Server v1.0.10.0 for the on-device
-            Mihon bridge in Mangatan 1.3.
+            Headless build of M-Extension-Server v1.0.10.1 for Mangatan's
+            on-device Mihon bridge.
 
-            This release expands Android graphics and text support, handles
-            additional extension DEX layouts and supports Zstandard data in
-            the embedded runtime. It keeps the Java 27 bytecode toolchain
-            and excludes desktop Chromium and JCEF.
+            This release registers the shared Kotlin Protocol Buffers decoder
+            requested by extensions such as MANGA Plus. It keeps the Android
+            compatibility and bytecode support from runtime v19.
 
             Use SOURCE_MANIFEST.txt to identify the source commit and
             SHA256SUMS to verify the downloaded JAR.
