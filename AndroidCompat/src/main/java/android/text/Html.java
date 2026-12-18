@@ -2,9 +2,7 @@ package android.text;
 
 
 import android.graphics.drawable.Drawable;
-import org.jetbrains.annotations.NotNull;
 import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import org.xml.sax.XMLReader;
 
 /**
@@ -18,7 +16,12 @@ import org.xml.sax.XMLReader;
 public class Html {
 
     public static Spanned fromHtml(String source) {
-        return new FakeSpanned(Jsoup.clean(source, Safelist.none()));
+        return fromHtml(source, 0);
+    }
+
+    public static Spanned fromHtml(String source, int flags) {
+        // The headless bridge exposes plain text, including decoded entities.
+        return new SpannableString(Jsoup.parseBodyFragment(source).body().text());
     }
 
     public static Spanned fromHtml(String source, ImageGetter imageGetter, TagHandler tagHandler) {
@@ -51,60 +54,5 @@ public class Html {
 
     public interface ImageGetter {
         Drawable getDrawable(String var1);
-    }
-
-    private static class FakeSpanned implements Spanned {
-
-        String string;
-
-        public FakeSpanned(String string) {
-            this.string = string;
-        }
-
-        @Override
-        public <T> T[] getSpans(int i, int i1, Class<T> aClass) {
-            return null;
-        }
-
-        @Override
-        public int getSpanStart(Object o) {
-            return 0;
-        }
-
-        @Override
-        public int getSpanEnd(Object o) {
-            return 0;
-        }
-
-        @Override
-        public int getSpanFlags(Object o) {
-            return 0;
-        }
-
-        @Override
-        public int nextSpanTransition(int i, int i1, Class aClass) {
-            return 0;
-        }
-
-        @Override
-        public int length() {
-            return 0;
-        }
-
-        @Override
-        public char charAt(int index) {
-            return 0;
-        }
-
-        @Override
-        public CharSequence subSequence(int start, int end) {
-            return null;
-        }
-
-        @NotNull
-        @Override
-        public String toString() {
-            return string;
-        }
     }
 }

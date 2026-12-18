@@ -17,6 +17,8 @@ import mextensionserver.model.EpisodeData
 import mextensionserver.model.JChapter
 import mextensionserver.model.JManga
 import mextensionserver.model.MangaData
+import mextensionserver.model.toJChapter
+import mextensionserver.model.toJManga
 import okhttp3.OkHttpClient
 import rx.Observable
 import kotlin.test.AfterTest
@@ -30,6 +32,47 @@ class TachiyomiXCompatibilityTest {
     fun clearMetadataCache() {
         MihonMetadataCache.clear()
     }
+
+    @Test
+    fun `TachiyomiX 1_7 models retain metadata and expose lists to legacy clients`() {
+        val manga =
+            newManga("Title").apply {
+                genres = listOf("Mystery", "Adventure")
+                banner = "banner.jpg"
+                readingMode = SManga.ReadingMode.LongStrip
+                contentRating = SManga.ContentRating.Teen
+                trackers = mapOf(SManga.Tracker.AniList to "123")
+            }
+        val chapter =
+            newChapter("Chapter").apply {
+                scanlators = listOf("A", "B")
+                thumbnail = SChapter.Thumbnail("cover.jpg", 1.5)
+                hasMusic = true
+            }
+        val copy = newManga("Title").apply { copyFrom(manga) }
+        val chapterCopy = SChapter.create().apply { copyFrom(chapter) }
+        assertEquals("Mystery, Adventure", copy.toJManga().genre)
+        assertEquals(manga.trackers, copy.trackers)
+        assertEquals(manga.contentRating, copy.contentRating)
+        assertEquals(manga.readingMode, copy.readingMode)
+        assertEquals(manga.banner, copy.banner)
+        assertEquals("A, B", chapterCopy.toJChapter().scanlator)
+        assertTrue(chapterCopy.hasMusic)
+        assertEquals(1.5, chapterCopy.thumbnail?.aspectRatio)
+    }
+
+    @Test
+    fun `lazy updates evaluate only the requested result and keep 1_6 getters`() =
+        runBlocking {
+            val manga = newManga("Title")
+            val update = SMangaUpdate({ manga }, { error("unrequested chapters") }, { error("unrequested related") })
+            assertSame(manga, update.manga())
+            val legacy =
+                SMangaUpdate::class.java.methods.single {
+                    it.name == "getManga" && it.returnType == SManga::class.java
+                }
+            assertSame(manga, legacy.invoke(update))
+        }
 
     @Test
     fun `details endpoint uses native combined update API`() {
@@ -73,10 +116,10 @@ class TachiyomiXCompatibilityTest {
                     fetchChapters = true,
                 )
 
-            assertEquals("Legacy details", details.manga.title)
-            assertSame(existingChapters, details.chapters)
-            assertSame(manga, chapters.manga)
-            assertEquals(listOf("Legacy chapter"), chapters.chapters.map(SChapter::name))
+            assertEquals("Legacy details", details.manga().title)
+            assertSame(existingChapters, details.chapters())
+            assertSame(manga, chapters.manga())
+            assertEquals(listOf("Legacy chapter"), chapters.chapters().map(SChapter::name))
             assertEquals(1, source.detailsRequests)
             assertEquals(1, source.chapterRequests)
         }

@@ -3,6 +3,11 @@ package android.graphics;
 import android.annotation.ColorInt;
 import android.annotation.NonNull;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.nio.Buffer;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -18,8 +23,14 @@ public final class Bitmap {
     private final int width;
     private final int height;
     private final BufferedImage image;
+    private final Config config;
 
     public Bitmap(BufferedImage image) {
+        this(image, image.getType() == BufferedImage.TYPE_USHORT_565_RGB ? Config.RGB_565 : Config.ARGB_8888);
+    }
+
+    private Bitmap(BufferedImage image, Config config) {
+        this.config = config;
         this.image = image;
         this.width = image.getWidth();
         this.height = image.getHeight();
@@ -35,6 +46,57 @@ public final class Bitmap {
 
     public int getWidth() {
         return width;
+    }
+
+    public Config getConfig() {
+        return config;
+    }
+
+    public int getPixel(int x, int y) {
+        return image.getRGB(x, y);
+    }
+
+    public boolean isMutable() { return true; }
+
+    public boolean hasAlpha() { return image.getColorModel().hasAlpha(); }
+
+    public void setPixels(int[] colors, int offset, int stride, int x, int y, int width, int height) {
+        checkPixelsAccess(x, y, width, height, offset, stride, colors);
+        image.setRGB(x, y, width, height, colors, offset, stride);
+    }
+
+    // Android stores raw RGBA channels in native byte order. Java2D uses
+    // packed ARGB, so loading a buffer directly would swap red and blue.
+    public void copyPixelsFromBuffer(Buffer src) {
+        int count = Math.multiplyExact(width, height);
+        int[] pixels = new int[count];
+        if (src instanceof ByteBuffer bytes) {
+            ByteBuffer input = bytes.slice().order(ByteOrder.nativeOrder());
+            for (int i = 0; i < count; i++) {
+                if (config == Config.RGBA_F16) {
+                    int r = channel(input), g = channel(input), b = channel(input), a = channel(input);
+                    pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+                } else if (config == Config.ARGB_8888) {
+                    pixels[i] = Integer.rotateRight(input.order(ByteOrder.BIG_ENDIAN).getInt(), 8);
+                } else {
+                    throw new UnsupportedOperationException("Unsupported buffer format " + config);
+                }
+            }
+            bytes.position(bytes.position() + input.position());
+        } else if (src instanceof IntBuffer ints && config == Config.ARGB_8888) {
+            ints.get(pixels);
+            for (int i = 0; i < pixels.length; i++) {
+                int rgba = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN ? pixels[i] : Integer.reverseBytes(pixels[i]);
+                pixels[i] = Integer.rotateRight(rgba, 8);
+            }
+        } else {
+            throw new UnsupportedOperationException("Unsupported bitmap buffer");
+        }
+        image.setRGB(0, 0, width, height, pixels, 0, width);
+    }
+
+    private static int channel(ByteBuffer input) {
+        return Math.clamp(Math.round(Float.float16ToFloat(input.getShort()) * 255f), 0, 255);
     }
 
     public enum CompressFormat {
@@ -81,6 +143,7 @@ public final class Bitmap {
                 return BufferedImage.TYPE_BYTE_GRAY;
             case RGB_565:
                 return BufferedImage.TYPE_USHORT_565_RGB;
+            case RGBA_F16:
             case ARGB_8888:
                 return BufferedImage.TYPE_INT_ARGB;
             default:
@@ -120,7 +183,26 @@ public final class Bitmap {
 
     public static Bitmap createBitmap(int width, int height, Config config) {
         BufferedImage image = new BufferedImage(width, height, configToBufferedImageType(config));
-        return new Bitmap(image);
+        return new Bitmap(image, config);
+    }
+
+    public static Bitmap createBitmap(int[] colors, int width, int height, Config config) {
+        Bitmap result = createBitmap(width, height, config);
+        result.setPixels(colors, 0, width, 0, 0, width, height);
+        return result;
+    }
+
+    public static Bitmap createScaledBitmap(Bitmap source, int width, int height, boolean filter) {
+        Bitmap result = createBitmap(width, height, source.config);
+        Graphics2D graphics = result.image.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, filter
+                    ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            graphics.drawImage(source.image, 0, 0, width, height, null);
+        } finally {
+            graphics.dispose();
+        }
+        return result;
     }
 
     public static Bitmap createBitmap(@NonNull Bitmap source, int x, int y, int width, int height) {

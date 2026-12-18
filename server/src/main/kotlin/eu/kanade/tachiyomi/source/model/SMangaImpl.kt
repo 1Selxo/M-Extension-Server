@@ -16,6 +16,11 @@ class SMangaImpl : SManga {
     override var description: String? = null
 
     override var genre: String? = null
+    override var genres: List<String> = emptyList()
+    override var banner: String? = null
+    override var contentRating: SManga.ContentRating? = null
+    override var readingMode: SManga.ReadingMode? = null
+    override var trackers: Map<SManga.Tracker, String> = emptyMap()
 
     override var status: Int = 0
 

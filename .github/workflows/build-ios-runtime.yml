@@ -29,7 +29,7 @@ permissions:
   contents: write
 
 env:
-  RUNTIME_RELEASE_TAG: ios-runtime-v18
+  RUNTIME_RELEASE_TAG: ios-runtime-v19
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx2g
 
 jobs:
@@ -125,38 +125,18 @@ jobs:
         with:
           tag_name: ${{ env.RUNTIME_RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: M-Extension-Server embedded iOS runtime v18
+          name: M-Extension-Server embedded iOS runtime v19
           body: |
-            Headless ShadowJar for Mangayomi's on-device iOS Mihon bridge.
+            Headless build of M-Extension-Server v1.0.10.0 for the on-device
+            Mihon bridge in Mangatan 1.3.
 
-            The JAR excludes desktop Chromium/JCEF dependencies and includes a
-            bytecode toolchain compatible with the pinned OpenJDK iOS runtime.
-            Its default OkHttp client matches the current Mihon extension
-            contract, including MangaFire 1.6.27, and retries one transient
-            extension-image failure.
+            This release expands Android graphics and text support, handles
+            additional extension DEX layouts and supports Zstandard data in
+            the embedded runtime. It keeps the Java 27 bytecode toolchain
+            and excludes desktop Chromium and JCEF.
 
-            This runtime routes every HTTP extension poster through the
-            extension's own OkHttp client, preserving source headers, cookies,
-            and interceptors for protected image hosts.
-
-            Supports Anikku extension-lib 16 seasons, hosters and deferred
-            video resolution while retaining older anime extension APIs.
-
-            It also repairs variable interleaved junk inside proxied MPEG-TS
-            segments before those packets reach the media decoder.
-
-            This version adds compatibility for MegaPlay's encrypted stream
-            metadata and normalizes legacy absolute Anichi library URLs.
-
-            It now removes image/error prefixes from externally hosted HLS
-            transport-stream segments, including Anichi and AnimeKai streams,
-            before forwarding them to Mangatan.
-
-            v18 brings desktop release v1.0.9.0: extensions load in parallel
-            instead of one at a time behind a single lock, converted
-            extensions are kept between launches, and the extension handle is
-            sent under Mangatan's header name as well, so clients stop
-            uploading the whole APK with every request.
+            Use SOURCE_MANIFEST.txt to identify the source commit and
+            SHA256SUMS to verify the downloaded JAR.
           files: |
             release/MExtensionServer-ios.jar
             release/SHA256SUMS

@@ -14,6 +14,9 @@ class SChapterImpl : SChapter {
     override var chapter_number: Float = -1f
 
     override var scanlator: String? = null
+    override var scanlators: List<String> = emptyList()
+    override var thumbnail: SChapter.Thumbnail? = null
+    override var hasMusic: Boolean = false
 
     override var memo: JsonObject = JsonObject(emptyMap())
 }

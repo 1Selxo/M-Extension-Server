@@ -51,7 +51,7 @@ object PackageTools {
         val handler = BaksmaliBaseDexExceptionHandler()
         val translated = ByteArrayOutputStream()
         Dex2jar
-            .from(reader)
+            .from(ExtensionDexReader(reader))
             .withExceptionHandler(handler)
             .reUseReg(false)
             .topoLogicalSort()

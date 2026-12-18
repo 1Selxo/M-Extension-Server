@@ -100,7 +100,9 @@ fun SManga.toJManga(): JManga =
         artist = runCatching { this.artist }.getOrNull(),
         author = runCatching { this.author }.getOrNull(),
         description = runCatching { this.description }.getOrNull(),
-        genre = runCatching { this.genre }.getOrNull(),
+        genre =
+            runCatching { genres.takeIf { it.isNotEmpty() }?.joinToString(", ") }.getOrNull()
+                ?: runCatching { this.genre }.getOrNull(),
         status = runCatching { this.status }.getOrDefault(0),
         thumbnail_url = runCatching { this.thumbnail_url }.getOrNull(),
         initialized = runCatching { this.initialized }.getOrDefault(false),
@@ -116,7 +118,9 @@ fun SChapter.toJChapter(): JChapter =
         name = runCatching { this.name }.getOrDefault(""),
         date_upload = runCatching { this.date_upload }.getOrDefault(0L),
         chapter_number = runCatching { this.chapter_number }.getOrDefault(0f),
-        scanlator = runCatching { this.scanlator }.getOrNull(),
+        scanlator =
+            runCatching { scanlators.takeIf { it.isNotEmpty() }?.joinToString(", ") }.getOrNull()
+                ?: runCatching { this.scanlator }.getOrNull(),
     )
 
 fun SAnime.toJAnime(): JAnime =

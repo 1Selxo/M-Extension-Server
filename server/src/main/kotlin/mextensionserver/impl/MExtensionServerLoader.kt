@@ -37,7 +37,7 @@ object MExtensionServerLoader {
         val root = System.getProperty(mextensionserver.DataDirectory.ROOT_DIR_PROPERTY)
         ConvertedJarCache(
             if (root != null) File(root) else tempDir,
-            mextensionserver.BuildConfig.REVISION,
+            mextensionserver.BuildConfig.REVISION + if (mextensionserver.BuildConfig.IOS_RUNTIME) "-ios-dex2" else "-dex2",
         )
     }
 

@@ -17,6 +17,7 @@ package android.text;
 
 import android.annotation.Nullable;
 import android.os.Parcel;
+import android.os.Parcelable;
 import android.text.style.ReplacementSpan;
 import android.util.Printer;
 import com.android.internal.util.ArrayUtils;
@@ -25,6 +26,22 @@ import java.lang.reflect.Array;
 import java.util.Iterator;
 import java.util.regex.Pattern;
 public class TextUtils {
+    public static final Parcelable.Creator<CharSequence> CHAR_SEQUENCE_CREATOR = new Parcelable.Creator<>() {
+        public CharSequence createFromParcel(Parcel source) {
+            if (source.readInt() != 1) throw new UnsupportedOperationException("Spanned parcels are unsupported");
+            return source.readString();
+        }
+
+        public CharSequence[] newArray(int size) {
+            return new CharSequence[size];
+        }
+    };
+
+    public static void writeToParcel(CharSequence text, Parcel dest, int flags) {
+        dest.writeInt(1);
+        dest.writeString(text == null ? null : text.toString());
+    }
+
     private static final String TAG = "TextUtils";
     /* package */ static final char[] ELLIPSIS_NORMAL = { '\u2026' }; // this is "..."
     /** {@hide} */

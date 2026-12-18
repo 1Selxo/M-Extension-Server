@@ -12,7 +12,10 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.font.TextAttribute;
 import java.awt.font.GlyphVector;
-import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.text.AttributedString;
 import java.util.ArrayList;
@@ -21,7 +24,7 @@ import java.util.List;
 public final class Canvas {
     private BufferedImage canvasImage;
     private Graphics2D canvas;
-    private List<AffineTransform> transformStack = new ArrayList<AffineTransform>();
+    private final List<Graphics2D> savedStates = new ArrayList<>();
 
     private static final String TAG = "Canvas";
 
@@ -30,14 +33,38 @@ public final class Canvas {
         canvas = canvasImage.createGraphics();
     }
 
+    public int getWidth() { return canvasImage.getWidth(); }
+
+    public int getHeight() { return canvasImage.getHeight(); }
+
+    private static BufferedImage filteredImage(Bitmap source, Paint paint) {
+        ColorFilter filter = paint == null ? null : paint.getColorFilter();
+        return filter == null ? source.getImage() : filter.apply(source.getImage());
+    }
+
+    public void drawBitmap(Bitmap sourceBitmap, Matrix matrix, Paint paint) {
+        canvas.drawImage(filteredImage(sourceBitmap, paint), matrix.transform, null);
+    }
+
+    public boolean clipRect(float left, float top, float right, float bottom) {
+        canvas.clip(new Rectangle2D.Float(left, top, right - left, bottom - top));
+        return !canvas.getClipBounds().isEmpty();
+    }
+
+    public void drawBitmap(Bitmap sourceBitmap, Rect src, RectF dst, Paint paint) {
+        drawBitmap(sourceBitmap, src, new Rect(Math.round(dst.left), Math.round(dst.top),
+                Math.round(dst.right), Math.round(dst.bottom)), paint);
+    }
+
     public void drawBitmap(Bitmap sourceBitmap, Rect src, Rect dst, Paint paint) {
-        BufferedImage sourceImage = sourceBitmap.getImage();
-        BufferedImage sourceImageCropped = sourceImage.getSubimage(src.left, src.top, src.getWidth(), src.getHeight());
-        canvas.drawImage(sourceImageCropped, dst.left, dst.top, dst.getWidth(), dst.getHeight(), null);
+        BufferedImage sourceImage = filteredImage(sourceBitmap, paint);
+        if (src == null) src = new Rect(0, 0, sourceImage.getWidth(), sourceImage.getHeight());
+        canvas.drawImage(sourceImage, dst.left, dst.top, dst.right, dst.bottom,
+                src.left, src.top, src.right, src.bottom, null);
     }
 
     public void drawBitmap(Bitmap sourceBitmap, float left, float top, Paint paint) {
-        BufferedImage sourceImage = sourceBitmap.getImage();
+        BufferedImage sourceImage = filteredImage(sourceBitmap, paint);
         canvas.drawImage(sourceImage, null, (int) left, (int) top);
     }
 
@@ -85,12 +112,27 @@ public final class Canvas {
     }
 
     public void drawRoundRect(@NonNull RectF rect, float rx, float ry, @NonNull Paint paint) {
-        throw new RuntimeException("Stub!");
+        drawRoundRect(rect.left, rect.top, rect.right, rect.bottom, rx, ry, paint);
     }
 
     public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry,
             @NonNull Paint paint) {
-        throw new RuntimeException("Stub!");
+        drawShape(new RoundRectangle2D.Float(left, top, right - left, bottom - top, rx * 2, ry * 2), paint);
+    }
+
+    public void drawCircle(float cx, float cy, float radius, Paint paint) {
+        drawShape(new Ellipse2D.Float(cx - radius, cy - radius, radius * 2, radius * 2), paint);
+    }
+
+    private void drawShape(Shape shape, Paint paint) {
+        applyPaint(paint);
+        if (paint.getStyle() != Paint.Style.STROKE) canvas.fill(shape);
+        if (paint.getStyle() != Paint.Style.FILL) canvas.draw(shape);
+    }
+
+    public void drawLine(float x1, float y1, float x2, float y2, Paint paint) {
+        applyPaint(paint);
+        canvas.draw(new Line2D.Float(x1, y1, x2, y2));
     }
 
     public void drawPath(@NonNull Path path, @NonNull Paint paint) {
@@ -117,20 +159,21 @@ public final class Canvas {
 
     public void rotate(float degrees) {
         if (degrees == 0.0f) return;
-        canvas.rotate(degrees);
+        canvas.rotate(Math.toRadians(degrees));
     }
 
     public final void rotate(float degrees, float px, float py) {
         if (degrees == 0.0f) return;
-        canvas.rotate(degrees, px, py);
+        canvas.rotate(Math.toRadians(degrees), px, py);
     }
 
     public int getSaveCount() {
-        return transformStack.size();
+        return savedStates.size();
     }
 
     public int save() {
-        transformStack.add(canvas.getTransform());
+        savedStates.add(canvas);
+        canvas = (Graphics2D) canvas.create();
         return getSaveCount();
     }
 
@@ -143,10 +186,9 @@ public final class Canvas {
             throw new IllegalArgumentException("Overflow in restoreToCount");
 
         }
-        AffineTransform ts = transformStack.get(saveCount - 1);
-        canvas.setTransform(ts);
-        while (transformStack.size() >= saveCount) {
-            transformStack.remove(transformStack.size() - 1);
+        while (savedStates.size() >= saveCount) {
+            canvas.dispose();
+            canvas = savedStates.remove(savedStates.size() - 1);
         }
     }
 

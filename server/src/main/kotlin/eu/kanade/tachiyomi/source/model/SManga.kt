@@ -18,6 +18,40 @@ interface SManga : Serializable {
 
     var genre: String?
 
+    // TachiyomiX 1.7. The nested enum names are part of the extension ABI.
+    var genres: List<String>
+    var banner: String?
+    var contentRating: ContentRating?
+    var readingMode: ReadingMode?
+    var trackers: Map<Tracker, String>
+
+    enum class ContentRating {
+        Everyone,
+        Teen,
+        Mature,
+        Adults,
+    }
+
+    enum class ReadingMode {
+        RightToLeft,
+        LeftToRight,
+        LongStrip,
+    }
+
+    enum class Tracker {
+        AniList,
+        Bangumi,
+        Comick,
+        Hikka,
+        Kitsu,
+        MangaBaka,
+        MangaUpdates,
+        MyAnimeList,
+        Shikimori,
+        AnimePlanet,
+        NovelUpdates,
+    }
+
     var status: Int
 
     var thumbnail_url: String?
@@ -52,6 +86,16 @@ interface SManga : Serializable {
             thumbnail_url = other.thumbnail_url
         }
 
+        // Older APKs can supply their own SManga without the 1.7 accessors.
+        try {
+            if (other.genres.isNotEmpty()) genres = other.genres
+            other.banner?.let { banner = it }
+            other.contentRating?.let { contentRating = it }
+            other.readingMode?.let { readingMode = it }
+            if (other.trackers.isNotEmpty()) trackers = other.trackers
+        } catch (_: AbstractMethodError) {
+            // Legacy implementation.
+        }
         status = other.status
         runCatching { other.memo }.getOrNull()?.let { memo = it }
 

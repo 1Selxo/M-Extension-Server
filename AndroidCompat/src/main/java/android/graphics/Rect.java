@@ -44,6 +44,23 @@ public final class Rect {
         }
     }
 
+    public void set(int left, int top, int right, int bottom) {
+        this.left = left;
+        this.top = top;
+        this.right = right;
+        this.bottom = bottom;
+    }
+
+    public float exactCenterX() { return left * 0.5f + right * 0.5f; }
+
+    public float exactCenterY() { return top * 0.5f + bottom * 0.5f; }
+
+    public int width() { return getWidth(); }
+
+    public int height() { return getHeight(); }
+
+    public boolean isEmpty() { return left >= right || top >= bottom; }
+
     public final int getWidth() {
         return right - left;
     }

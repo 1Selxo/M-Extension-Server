@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.bundles.okhttp)
     implementation(libs.bundles.asm)
     implementation(libs.icu4j.charset)
+    implementation(libs.aircompressor)
     implementation(libs.quickjs4j)
     implementation(libs.newpipe.extractor)
     implementation(libs.protobuf.javalite)
@@ -68,7 +69,7 @@ kotlin.target.compilations.getByName("perfExtension").associateWith(kotlin.targe
 kotlin.target.compilations.getByName("perf").associateWith(kotlin.target.compilations.getByName("main"))
 
 // should be bumped with each stable release
-val m_extension_serverVersion = "v1.0.9.0"
+val m_extension_serverVersion = "v1.0.10.0"
 
 // counts commit count on master
 val m_extension_serverRevision = runCatching {
@@ -95,6 +96,7 @@ buildConfig {
 
     buildConfigField("String", "NAME", rootProject.name.wrapped)
     buildConfigField("String", "VERSION", m_extension_serverVersion.wrapped)
+    buildConfigField("Boolean", "IOS_RUNTIME", iosRuntime.toString())
     buildConfigField("String", "REVISION", m_extension_serverRevision.wrapped)
 }
 
@@ -122,7 +124,6 @@ tasks {
             exclude(
                 "AndroidManifest.xml",
                 "resources.arsc",
-                "res/**",
                 "font/**",
                 "native/**",
                 "jni/**",
@@ -133,6 +134,9 @@ tasks {
                 "jogamp/**",
                 "com/sun/jna/**",
             )
+            // dex2jar copies methods from res/Hex.class into translated
+            // extensions that use large array constants.
+            exclude { !it.isDirectory && it.path.startsWith("res/") && it.path != "res/Hex.class" }
             mergeServiceFiles()
         }
     }

@@ -51,8 +51,15 @@ public class Preference {
         this.onChangeListener = onPreferenceChangeListener;
     }
 
-    public void setOnPreferenceClickListener(OnPreferenceClickListener onPreferenceClickListener) {
-        throw new RuntimeException("Stub!");
+    private OnPreferenceClickListener clickListener;
+
+    public void setOnPreferenceClickListener(OnPreferenceClickListener listener) {
+        clickListener = listener;
+    }
+
+    @JsonIgnore
+    public OnPreferenceClickListener getOnPreferenceClickListener() {
+        return clickListener;
     }
 
     public CharSequence getTitle() {

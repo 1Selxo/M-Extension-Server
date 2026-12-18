@@ -8,6 +8,7 @@ package mextensionserver.util
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import mextensionserver.BuildConfig
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
@@ -16,6 +17,8 @@ import org.objectweb.asm.Handle
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
+import org.objectweb.asm.commons.ClassRemapper
+import org.objectweb.asm.commons.Remapper
 import org.objectweb.asm.tree.ClassNode
 import org.objectweb.asm.tree.FieldInsnNode
 import org.objectweb.asm.tree.MethodInsnNode
@@ -38,6 +41,19 @@ import java.util.zip.ZipOutputStream
 
 object BytecodeEditor {
     private val logger = KotlinLogging.logger {}
+
+    // Android exposes ICU4J under a different package. Remap descriptors
+    // as well as call owners, including extension fields and checkcasts.
+    private val runtimeRemapper =
+        object : Remapper(Opcodes.ASM9) {
+            override fun map(internalName: String): String =
+                when {
+                    internalName.startsWith("android/icu/") -> "com/ibm/icu/" + internalName.removePrefix("android/icu/")
+                    BuildConfig.IOS_RUNTIME && internalName == "com/squareup/zstd/okio/OkioZstd" ->
+                        "mextensionserver/util/PortableZstd"
+                    else -> internalName
+                }
+        }
 
     /**
      * Replace some java class references inside a jar with new ones that behave like Androids
@@ -117,6 +133,10 @@ object BytecodeEditor {
         bytes: ByteArray,
     ): Pair<String, ByteArray>? {
         if (!name.endsWith(".class") || bytes.size < 4) return null
+        // The extension classloader delegates to this parent first. Do
+        // not infer descriptors from shadowed copies of host libraries.
+        // Analyzing a bundled Rhino interpreter alone can take minutes.
+        if (PackageTools::class.java.classLoader.getResource(name) != null) return null
         val cafebabe =
             String.format(
                 "%02X%02X%02X%02X",
@@ -200,7 +220,7 @@ object BytecodeEditor {
         val syntheticConstructors = hierarchy.syntheticConstructors(cr.className)
         // Modify the class
         cr.accept(
-            object : ClassVisitor(Opcodes.ASM9, cw) {
+            object : ClassVisitor(Opcodes.ASM9, ClassRemapper(cw, runtimeRemapper)) {
                 // Modify field descriptor, for example
                 // class MangaYes {
                 //     val format = SimpleDateFormat("YYYY-MM-dd")
@@ -330,7 +350,10 @@ object BytecodeEditor {
                                 replacementOwner,
                                 name,
                                 desc.replaceIndirectly(),
-                                itf,
+                                // DEX invoke-static does not distinguish interfaces.
+                                // The JVM needs an InterfaceMethodref for these calls.
+                                itf ||
+                                    (opcode == Opcodes.INVOKESTATIC && replacementOwner != null && hierarchy.isInterface(replacementOwner)),
                             )
                         }
 
@@ -432,6 +455,8 @@ object BytecodeEditor {
         fun findSyntheticConstructors(classBytes: List<ByteArray>) {
             classBytes.forEach(::findSyntheticConstructors)
         }
+
+        fun isInterface(name: String): Boolean = classInfo(name)?.isInterface == true
 
         fun commonSuperClass(
             type1: String,
@@ -1054,6 +1079,23 @@ object BytecodeEditor {
 
         private fun sourceInterpreter() =
             object : SourceInterpreter(Opcodes.ASM9) {
+                // Huge switch tables can propagate hundreds of distinct
+                // producers around a loop. Bound this optional inference
+                // pass per method. On exhaustion retain the DEX descriptors
+                // and let the regular frame computation verify the method.
+                private var remainingMerges = 200_000
+
+                override fun merge(
+                    first: SourceValue,
+                    second: SourceValue,
+                ): SourceValue {
+                    if (first === second) return first
+                    if (--remainingMerges < 0 || first.insns.size > 64 || second.insns.size > 64) {
+                        throw AnalyzerException(null, "Too many possible bytecode sources")
+                    }
+                    return super.merge(first, second)
+                }
+
                 override fun copyOperation(
                     instruction: org.objectweb.asm.tree.AbstractInsnNode,
                     value: SourceValue,

@@ -443,7 +443,7 @@ object MihonInvoker {
                         chapters = emptyList(),
                         fetchDetails = true,
                         fetchChapters = false,
-                    ).manga
+                    ).manga()
             MihonMetadataCache.remember(source, detailedManga)
             bridgeManga(source, detailedManga)
         }
@@ -504,7 +504,7 @@ object MihonInvoker {
                         chapters = emptyList(),
                         fetchDetails = false,
                         fetchChapters = true,
-                    ).chapters
+                    ).chapters()
             chapters.map { chapter ->
                 MihonMetadataCache.remember(source, chapter)
                 chapter.toJChapter()
@@ -1467,7 +1467,7 @@ object MihonInvoker {
                                 mapOf(
                                     "title" to preference.title,
                                     "summary" to (preference.summary ?: ""),
-                                    "valueIndex" to preference.findIndexOfValue(preference.currentValue.toString()),
+                                    "valueIndex" to preference.findIndexOfValue(preference.currentValue?.toString() ?: preference.value),
                                     "entries" to preference.entries,
                                     "entryValues" to preference.entryValues,
                                 ),

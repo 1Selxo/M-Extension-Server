@@ -12,6 +12,7 @@ newpipe-extractor = "v0.26.3"
 protobuf-javalite = "4.35.1"
 
 [libraries]
+aircompressor = "io.airlift:aircompressor:2.0.3"
 # Kotlin
 kotlin-stdlib-jdk8 = { module = "org.jetbrains.kotlin:kotlin-stdlib-jdk8", version.ref = "kotlin" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }

@@ -14,6 +14,58 @@ import kotlin.test.assertTrue
 
 class BytecodeEditorTest {
     @Test
+    fun `repairs a static call whose owner is a JVM interface`() {
+        val jar = Files.createTempFile("static-interface-test", ".jar")
+        try {
+            val writer = ClassWriter(ClassWriter.COMPUTE_MAXS)
+            writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "StaticCall", null, "java/lang/Object", null)
+            val signature = "()Ljava/util/List;"
+            writer.visitMethod(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, "create", signature, null, null).apply {
+                visitCode()
+                visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of", signature, false)
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(0, 0)
+                visitEnd()
+            }
+            writer.visitEnd()
+            writeJar(jar, mapOf("StaticCall.class" to writer.toByteArray()))
+            BytecodeEditor.fixAndroidClasses(jar)
+            URLClassLoader(arrayOf(jar.toUri().toURL()), javaClass.classLoader).use { loader ->
+                assertEquals(emptyList<Any>(), loader.loadClass("StaticCall").getMethod("create").invoke(null))
+            }
+        } finally {
+            Files.deleteIfExists(jar)
+        }
+    }
+
+    @Test
+    fun `maps Android ICU method owners and return types to the bundled ICU4J`() {
+        val jar = Files.createTempFile("icu-test", ".jar")
+        try {
+            val writer = ClassWriter(ClassWriter.COMPUTE_MAXS)
+            writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "Icu", null, "java/lang/Object", null)
+            val signature = "()Landroid/icu/text/Collator;"
+            writer.visitMethod(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, "create", signature, null, null).apply {
+                visitCode()
+                visitMethodInsn(Opcodes.INVOKESTATIC, "android/icu/text/Collator", "getInstance", signature, false)
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(0, 0)
+                visitEnd()
+            }
+            writer.visitEnd()
+            writeJar(jar, mapOf("Icu.class" to writer.toByteArray()))
+            BytecodeEditor.fixAndroidClasses(jar)
+            URLClassLoader(arrayOf(jar.toUri().toURL()), javaClass.classLoader).use { loader ->
+                val create = loader.loadClass("Icu").getMethod("create")
+                assertEquals("com.ibm.icu.text.Collator", create.returnType.name)
+                assertTrue(create.returnType.isInstance(create.invoke(null)))
+            }
+        } finally {
+            Files.deleteIfExists(jar)
+        }
+    }
+
+    @Test
     fun `repairs missing frames and dex constructors`() {
         val jar = Files.createTempFile("bytecode-editor-test", ".jar")
         try {

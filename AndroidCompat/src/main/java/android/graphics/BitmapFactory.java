@@ -4,48 +4,40 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.IOException;
-import java.util.Iterator;
 import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
 
 public class BitmapFactory {
+    public static class Options {
+        public boolean inMutable;
+        public Bitmap.Config inPreferredConfig = Bitmap.Config.ARGB_8888;
+    }
+
     public static Bitmap decodeStream(InputStream inputStream) {
-        Bitmap bitmap = null;
+        return decodeStream(inputStream, null, null);
+    }
 
+    public static Bitmap decodeStream(InputStream stream, Rect padding, Options options) {
+        if (stream == null) return null;
         try {
-            ImageInputStream imageInputStream = ImageIO.createImageInputStream(inputStream);
-            Iterator<ImageReader> imageReaders = ImageIO.getImageReaders(imageInputStream);
-
-            if (!imageReaders.hasNext()) {
-                throw new IllegalArgumentException("no reader for image");
+            BufferedImage image = ImageIO.read(stream);
+            if (image == null) return null;
+            if (padding != null) padding.set(-1, -1, -1, -1);
+            Bitmap result = new Bitmap(image);
+            if (options != null && options.inPreferredConfig == Bitmap.Config.RGB_565) {
+                return result.copy(Bitmap.Config.RGB_565, options.inMutable);
             }
-
-            ImageReader imageReader = imageReaders.next();
-            imageReader.setInput(imageInputStream);
-
-            BufferedImage image = imageReader.read(0, imageReader.getDefaultReadParam());
-            bitmap = new Bitmap(image);
-
-            imageReader.dispose();
+            return result;
         } catch (IOException ex) {
-            throw new RuntimeException(ex);
+            return null;
         }
-
-        return bitmap;
     }
 
     public static Bitmap decodeByteArray(byte[] data, int offset, int length) {
-        Bitmap bitmap = null;
+        return decodeByteArray(data, offset, length, null);
+    }
 
-        ByteArrayInputStream byteArrayStream = new ByteArrayInputStream(data);
-        try {
-            BufferedImage image = ImageIO.read(byteArrayStream);
-            bitmap = new Bitmap(image);
-        } catch (IOException ex) {
-            throw new RuntimeException(ex);
-        }
-
-        return bitmap;
+    public static Bitmap decodeByteArray(byte[] data, int offset, int length, Options options) {
+        java.util.Objects.checkFromIndexSize(offset, length, data.length);
+        return decodeStream(new ByteArrayInputStream(data, offset, length), null, options);
     }
 }

@@ -131,7 +131,21 @@ public abstract class PackageManager {
             GET_UNINSTALLED_PACKAGES,
     })
     @Retention(RetentionPolicy.SOURCE)
-    public @interface PackageInfoFlags {}
+    public @interface PackageInfoFlagBits {}
+
+    public static final class PackageInfoFlags {
+        private final long value;
+
+        private PackageInfoFlags(long value) { this.value = value; }
+
+        public static PackageInfoFlags of(long value) { return new PackageInfoFlags(value); }
+
+        public long getValue() { return value; }
+    }
+
+    public PackageInfo getPackageInfo(String packageName, PackageInfoFlags flags) throws NameNotFoundException {
+        return getPackageInfo(packageName, (int) flags.getValue());
+    }
     /** @hide */
     @IntDef(flag = true, prefix = { "GET_", "MATCH_" }, value = {
             GET_META_DATA,
@@ -2607,7 +2621,7 @@ public abstract class PackageManager {
      * @throws NameNotFoundException if a package with the given name cannot be
      *             found on the system.
      */
-    public abstract PackageInfo getPackageInfo(String packageName, @PackageInfoFlags int flags)
+    public abstract PackageInfo getPackageInfo(String packageName, @PackageInfoFlagBits int flags)
             throws NameNotFoundException;
     /**
      * Retrieve overall information about an application package that is
@@ -2632,7 +2646,7 @@ public abstract class PackageManager {
      *             found on the system.
      */
     public abstract PackageInfo getPackageInfo(VersionedPackage versionedPackage,
-                                               @PackageInfoFlags int flags) throws NameNotFoundException;
+                                               @PackageInfoFlagBits int flags) throws NameNotFoundException;
     /**
      * Retrieve overall information about an application package that is
      * installed on the system.
@@ -2653,7 +2667,7 @@ public abstract class PackageManager {
      * @hide
      */
     public abstract PackageInfo getPackageInfoAsUser(String packageName,
-                                                     @PackageInfoFlags int flags, @UserIdInt int userId) throws NameNotFoundException;
+                                                     @PackageInfoFlagBits int flags, @UserIdInt int userId) throws NameNotFoundException;
     /**
      * Map from the current package names in use on the device to whatever
      * the current canonical name of that package is.
@@ -2728,7 +2742,7 @@ public abstract class PackageManager {
      * @throws NameNotFoundException if a package with the given name cannot be
      *             found on the system.
      */
-    public abstract int[] getPackageGids(String packageName, @PackageInfoFlags int flags)
+    public abstract int[] getPackageGids(String packageName, @PackageInfoFlagBits int flags)
             throws NameNotFoundException;
     /**
      * Return the UID associated with the given package name.
@@ -2742,7 +2756,7 @@ public abstract class PackageManager {
      * @throws NameNotFoundException if a package with the given name can not be
      *             found on the system.
      */
-    public abstract int getPackageUid(String packageName, @PackageInfoFlags int flags)
+    public abstract int getPackageUid(String packageName, @PackageInfoFlagBits int flags)
             throws NameNotFoundException;
     /**
      * Return the UID associated with the given package name.
@@ -2774,7 +2788,7 @@ public abstract class PackageManager {
      *             found on the system.
      * @hide
      */
-    public abstract int getPackageUidAsUser(String packageName, @PackageInfoFlags int flags,
+    public abstract int getPackageUidAsUser(String packageName, @PackageInfoFlagBits int flags,
                                             @UserIdInt int userId) throws NameNotFoundException;
     /**
      * Retrieve all of the information we know about a particular permission.
@@ -2928,7 +2942,7 @@ public abstract class PackageManager {
      *         applications with data directory i.e. applications which had been
      *         deleted with {@code DONT_DELETE_DATA} flag set).
      */
-    public abstract List<PackageInfo> getInstalledPackages(@PackageInfoFlags int flags);
+    public abstract List<PackageInfo> getInstalledPackages(@PackageInfoFlagBits int flags);
     /**
      * Return a List of all installed packages that are currently holding any of
      * the given permissions.
@@ -2945,7 +2959,7 @@ public abstract class PackageManager {
      *         deleted with {@code DONT_DELETE_DATA} flag set).
      */
     public abstract List<PackageInfo> getPackagesHoldingPermissions(
-            String[] permissions, @PackageInfoFlags int flags);
+            String[] permissions, @PackageInfoFlagBits int flags);
     /**
      * Return a List of all packages that are installed on the device, for a
      * specific user.
@@ -2963,7 +2977,7 @@ public abstract class PackageManager {
      * @hide
      */
     @SystemApi
-    public abstract List<PackageInfo> getInstalledPackagesAsUser(@PackageInfoFlags int flags,
+    public abstract List<PackageInfo> getInstalledPackagesAsUser(@PackageInfoFlagBits int flags,
                                                                  @UserIdInt int userId);
     /**
      * Check whether a particular package has been granted a particular
@@ -4225,7 +4239,7 @@ public abstract class PackageManager {
      * @return A PackageInfo object containing information about the package
      *         archive. If the package could not be parsed, returns null.
      */
-    public PackageInfo getPackageArchiveInfo(String archiveFilePath, @PackageInfoFlags int flags) {
+    public PackageInfo getPackageArchiveInfo(String archiveFilePath, @PackageInfoFlagBits int flags) {
         //TODO
         throw new NotImplementedError();
         /*
@@ -4690,7 +4704,7 @@ public abstract class PackageManager {
      * @return A List of PackageInfo objects, one for each preferred
      *         application, in order of preference.
      */
-    public abstract List<PackageInfo> getPreferredPackages(@PackageInfoFlags int flags);
+    public abstract List<PackageInfo> getPreferredPackages(@PackageInfoFlagBits int flags);
     /**
      * @deprecated This is a protected API that should not have been available
      * to third party applications.  It is the platform's responsibility for

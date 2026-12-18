@@ -10,6 +10,16 @@ open class Page(
     var imageUrl: String? = null,
     @Transient var uri: Uri? = null, // Deprecated but can't be deleted due to extensions
 ) : ProgressListener {
+    var musicKey: String? = null
+
+    constructor(
+        url: String = "",
+        imageUrl: String? = null,
+        musicKey: String? = null,
+    ) : this(0, url, imageUrl) {
+        this.musicKey = musicKey
+    }
+
     val number: Int
         get() = index + 1
 
