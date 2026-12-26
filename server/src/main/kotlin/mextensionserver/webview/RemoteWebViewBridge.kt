@@ -53,7 +53,14 @@ object RemoteWebViewBridge {
     @Volatile
     private var knownDefaultUserAgent: String? = null
 
-    private val liveSessions: MutableSet<RemoteWebViewProvider> = ConcurrentHashMap.newKeySet()
+    // Installing the WebView hooks is part of startup. Start the periodic
+    // cleanup thread only once a source actually creates a WebView.
+    private val liveSessions: MutableSet<RemoteWebViewProvider> by lazy {
+        Executors
+            .newSingleThreadScheduledExecutor(daemonThreads("RemoteWebView-Reaper"))
+            .scheduleWithFixedDelay(::reapIdleSessions, 1, 1, TimeUnit.MINUTES)
+        ConcurrentHashMap.newKeySet<RemoteWebViewProvider>()
+    }
 
     private val httpClient by lazy {
         OkHttpClient
@@ -80,13 +87,8 @@ object RemoteWebViewBridge {
      * Android invokes `shouldInterceptRequest` and JavaScript interfaces on
      * background threads; these are ours.
      */
-    internal val requestExecutor =
+    internal val requestExecutor by lazy {
         Executors.newCachedThreadPool(daemonThreads("RemoteWebView-JavaBridge"))
-
-    init {
-        Executors
-            .newSingleThreadScheduledExecutor(daemonThreads("RemoteWebView-Reaper"))
-            .scheduleWithFixedDelay(::reapIdleSessions, 1, 1, TimeUnit.MINUTES)
     }
 
     val isConfigured: Boolean get() = endpoint != null

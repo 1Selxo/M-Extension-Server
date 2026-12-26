@@ -29,7 +29,7 @@ permissions:
   contents: write
 
 env:
-  RUNTIME_RELEASE_TAG: ios-runtime-v20
+  RUNTIME_RELEASE_TAG: ios-runtime-v21
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx2g
 
 jobs:
@@ -125,14 +125,15 @@ jobs:
         with:
           tag_name: ${{ env.RUNTIME_RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: M-Extension-Server embedded iOS runtime v20
+          name: M-Extension-Server embedded iOS runtime v21
           body: |
-            Headless build of M-Extension-Server v1.0.10.1 for Mangatan's
+            Headless build of M-Extension-Server v1.0.10.2 for Mangatan's
             on-device Mihon bridge.
 
-            This release registers the shared Kotlin Protocol Buffers decoder
-            requested by extensions such as MANGA Plus. It keeps the Android
-            compatibility and bytecode support from runtime v19.
+            Fixes crashes when extensions return external links, preserves
+            title statistics and chapter access information, and supports
+            Zstandard responses on iOS. The bridge starts faster by deferring
+            video and WebView setup until needed.
 
             Use SOURCE_MANIFEST.txt to identify the source commit and
             SHA256SUMS to verify the downloaded JAR.

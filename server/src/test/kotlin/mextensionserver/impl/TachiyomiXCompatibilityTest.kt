@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import mextensionserver.model.ChapterData
 import mextensionserver.model.EpisodeData
 import mextensionserver.model.JChapter
 import mextensionserver.model.JManga
@@ -26,6 +27,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 class TachiyomiXCompatibilityTest {
     @AfterTest
@@ -59,6 +62,86 @@ class TachiyomiXCompatibilityTest {
         assertEquals("A, B", chapterCopy.toJChapter().scanlator)
         assertTrue(chapterCopy.hasMusic)
         assertEquals(1.5, chapterCopy.thumbnail?.aspectRatio)
+    }
+
+    @Test
+    @OptIn(ExperimentalTime::class)
+    fun `Keiyoushi manga and chapter mapper metadata survives a copy`() {
+        // Detail and page requests reconstruct partial models from a URL.
+        // The APK reads stats unconditionally, even when no counts are known.
+        assertEquals(SManga.Stats(null, null, null), SManga.create().stats)
+        assertEquals(SChapter.Stats(null, null), SChapter.create().stats)
+        val manga =
+            newManga("Title").apply {
+                altTitles = listOf("Other")
+                language = "en"
+                originalLanguage = "ja"
+                rating = SManga.Rating(85, null)
+                externalLinks = listOf(SManga.ExternalLink(null, "https://example.test", "ja"))
+                extraInfo = listOf(SManga.ExtraInfo("Publisher", "Test"))
+                stats = SManga.Stats(36, 4, null)
+            }
+        val copy = SManga.create().apply { copyFrom(manga) }
+        assertEquals(manga.altTitles, copy.altTitles)
+        assertEquals(manga.language, copy.language)
+        assertEquals(manga.originalLanguage, copy.originalLanguage)
+        assertEquals(manga.rating, copy.rating)
+        assertEquals(manga.externalLinks, copy.externalLinks)
+        assertEquals(manga.extraInfo, copy.extraInfo)
+        assertEquals(manga.stats, copy.stats)
+
+        val chapter =
+            newChapter("Story").apply {
+                number = "4.5"
+                volume = "1"
+                language = "ja"
+                note = "Extra"
+                contentAccess = SChapter.ContentAccess.Scheduled(Instant.fromEpochMilliseconds(1234))
+                stats = SChapter.Stats(null, 10)
+            }
+        val chapterCopy = SChapter.create()
+        assertEquals(SChapter.ContentAccess.Open, chapterCopy.contentAccess)
+        chapterCopy.copyFrom(chapter)
+        assertEquals(chapter.number, chapterCopy.number)
+        assertEquals(chapter.volume, chapterCopy.volume)
+        assertEquals(chapter.language, chapterCopy.language)
+        assertEquals(chapter.note, chapterCopy.note)
+        assertEquals(chapter.contentAccess, chapterCopy.contentAccess)
+        assertEquals(chapter.stats, chapterCopy.stats)
+    }
+
+    @Test
+    @OptIn(ExperimentalTime::class)
+    fun `the chapter response preserves Keiyoushi lock markers for legacy clients`() {
+        val chapter = newChapter("Story")
+        assertEquals("Story", chapter.toJChapter().name)
+        chapter.contentAccess = SChapter.ContentAccess.Unlocked
+        assertEquals("Story", chapter.toJChapter().name)
+        chapter.contentAccess = SChapter.ContentAccess.Locked
+        assertEquals("🔒Story", chapter.toJChapter().name)
+        chapter.contentAccess = SChapter.ContentAccess.Scheduled(Instant.fromEpochMilliseconds(1234))
+        assertEquals("🔒Story", chapter.toJChapter().name)
+        chapter.name = "🔒 Story"
+        assertEquals("🔒 Story", chapter.toJChapter().name)
+    }
+
+    @Test
+    fun `chapter requests preserve numeric values and distinguish unknown from absent numbers`() {
+        val method =
+            MihonInvoker::class.java.getDeclaredMethod(
+                "toSChapter",
+                ChapterData::class.java,
+                Source::class.java,
+            )
+        method.isAccessible = true
+        val source = NativeSource()
+        val cases = listOf(null to null, -2f to null, -1f to "nan", 0f to "0", 1f to "1", 4.5f to "4.5")
+        for ((legacy, expected) in cases) {
+            val data = ChapterData(url = "/chapter", chapter_number = legacy)
+            val chapter = method.invoke(MihonInvoker, data, source) as SChapter
+            assertEquals(expected, chapter.number)
+            assertEquals(legacy ?: 0f, chapter.toJChapter().chapter_number)
+        }
     }
 
     @Test

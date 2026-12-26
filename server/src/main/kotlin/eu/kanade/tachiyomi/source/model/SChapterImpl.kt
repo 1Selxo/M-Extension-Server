@@ -17,6 +17,12 @@ class SChapterImpl : SChapter {
     override var scanlators: List<String> = emptyList()
     override var thumbnail: SChapter.Thumbnail? = null
     override var hasMusic: Boolean = false
+    override var number: String? = null
+    override var volume: String? = null
+    override var language: String? = null
+    override var note: String? = null
+    override var contentAccess: SChapter.ContentAccess = SChapter.ContentAccess.Open
+    override var stats: SChapter.Stats = SChapter.Stats()
 
     override var memo: JsonObject = JsonObject(emptyMap())
 }

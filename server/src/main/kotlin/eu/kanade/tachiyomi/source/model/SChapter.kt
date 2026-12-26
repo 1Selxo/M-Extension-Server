@@ -4,6 +4,8 @@ package eu.kanade.tachiyomi.source.model
 
 import kotlinx.serialization.json.JsonObject
 import java.io.Serializable
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 interface SChapter : Serializable {
     var url: String
@@ -18,6 +20,30 @@ interface SChapter : Serializable {
     var scanlators: List<String>
     var thumbnail: Thumbnail?
     var hasMusic: Boolean
+    var number: String?
+    var volume: String?
+    var language: String?
+    var note: String?
+    var contentAccess: ContentAccess
+    var stats: Stats
+
+    sealed interface ContentAccess : Serializable {
+        data object Open : ContentAccess
+
+        data object Locked : ContentAccess
+
+        data object Unlocked : ContentAccess
+
+        @OptIn(ExperimentalTime::class)
+        data class Scheduled(
+            val unlockAt: Instant,
+        ) : ContentAccess
+    }
+
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
+    ) : Serializable
 
     class Thumbnail(
         val url: String,
@@ -39,6 +65,12 @@ interface SChapter : Serializable {
             scanlators = other.scanlators
             thumbnail = other.thumbnail
             hasMusic = other.hasMusic
+            number = other.number
+            volume = other.volume
+            language = other.language
+            note = other.note
+            contentAccess = other.contentAccess
+            stats = other.stats
         } catch (_: AbstractMethodError) {
             // Legacy implementation.
         }

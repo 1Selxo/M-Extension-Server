@@ -15,7 +15,7 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = {
+                load = { _, _ ->
                     loads.incrementAndGet()
                     MutableExtension()
                 },
@@ -37,7 +37,10 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = { MutableExtension() },
+                load = { data, key ->
+                    assertEquals(data.contentToString(), key)
+                    MutableExtension()
+                },
                 dispose = {},
             )
 
@@ -59,7 +62,7 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = { MutableExtension() },
+                load = { _, _ -> MutableExtension() },
                 dispose = {},
             )
 
@@ -96,7 +99,7 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = { data ->
+                load = { data, _ ->
                     if (data[0] == 1.toByte()) {
                         check(secondStarted.await(5, TimeUnit.SECONDS)) { "loads ran one at a time" }
                     } else {
@@ -127,7 +130,7 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = {
+                load = { _, _ ->
                     loads.incrementAndGet()
                     Thread.sleep(50)
                     MutableExtension()
@@ -158,7 +161,7 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = {
+                load = { _, _ ->
                     loads.incrementAndGet()
                     MutableExtension()
                 },
@@ -180,7 +183,7 @@ class ExtensionInstanceCacheTest {
         val cache =
             ExtensionInstanceCache(
                 keyOf = ByteArray::contentToString,
-                load = {
+                load = { _, _ ->
                     attempts++
                     if (attempts == 1) error("load failed")
                     MutableExtension()

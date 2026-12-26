@@ -48,13 +48,16 @@ internal object MihonVideoProxy {
         val localFile: java.io.File? = null,
     )
 
-    private val loopbackClient =
+    // Configuring the listener only needs a port. Initializing OkHttp here
+    // loads the TLS provider and trust store even on a manga-only launch.
+    private val loopbackClient by lazy {
         OkHttpClient
             .Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(2, TimeUnit.MINUTES)
             .callTimeout(2, TimeUnit.MINUTES)
             .build()
+    }
 
     private class DeferredVideo(
         val source: AnimeHttpSource,

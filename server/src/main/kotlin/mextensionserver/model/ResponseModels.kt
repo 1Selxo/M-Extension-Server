@@ -108,20 +108,26 @@ fun SManga.toJManga(): JManga =
         initialized = runCatching { this.initialized }.getOrDefault(false),
     )
 
-fun SChapter.toJChapter(): JChapter =
-    JChapter(
+fun SChapter.toJChapter(): JChapter {
+    // Keiyoushi omits its lock marker when getContentAccess exists, but
+    // the bridge's chapter response can only convey it through the name.
+    val title = runCatching { name }.getOrDefault("")
+    val access = runCatching { contentAccess }.getOrNull()
+    val locked = access == SChapter.ContentAccess.Locked || access is SChapter.ContentAccess.Scheduled
+    return JChapter(
         url =
             BridgeMemo.encode(
                 runCatching { this.url }.getOrDefault(""),
                 runCatching { this.memo }.getOrDefault(kotlinx.serialization.json.JsonObject(emptyMap())),
             ),
-        name = runCatching { this.name }.getOrDefault(""),
+        name = if (locked && !title.startsWith("🔒")) "🔒$title" else title,
         date_upload = runCatching { this.date_upload }.getOrDefault(0L),
         chapter_number = runCatching { this.chapter_number }.getOrDefault(0f),
         scanlator =
             runCatching { scanlators.takeIf { it.isNotEmpty() }?.joinToString(", ") }.getOrNull()
                 ?: runCatching { this.scanlator }.getOrNull(),
     )
+}
 
 fun SAnime.toJAnime(): JAnime =
     JAnime(

@@ -69,7 +69,7 @@ kotlin.target.compilations.getByName("perfExtension").associateWith(kotlin.targe
 kotlin.target.compilations.getByName("perf").associateWith(kotlin.target.compilations.getByName("main"))
 
 // should be bumped with each stable release
-val m_extension_serverVersion = "v1.0.10.1"
+val m_extension_serverVersion = "v1.0.10.2"
 
 // counts commit count on master
 val m_extension_serverRevision = runCatching {
@@ -86,6 +86,14 @@ val m_extension_serverRevision = runCatching {
         }
 }.getOrDefault("r0")
 
+// A shallow checkout always reports r1. Keep the numeric revision for
+// extensions and release filenames, but identify converted JARs by source.
+val conversionRevision = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--verify", "HEAD")
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("$m_extension_serverVersion-$m_extension_serverRevision")
+
 val String.wrapped get() = """"$this""""
 
 buildConfig {
@@ -98,6 +106,7 @@ buildConfig {
     buildConfigField("String", "VERSION", m_extension_serverVersion.wrapped)
     buildConfigField("Boolean", "IOS_RUNTIME", iosRuntime.toString())
     buildConfigField("String", "REVISION", m_extension_serverRevision.wrapped)
+    buildConfigField("String", "CONVERSION_REVISION", conversionRevision.wrapped)
 }
 
 tasks {

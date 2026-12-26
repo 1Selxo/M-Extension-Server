@@ -15,7 +15,6 @@ import com.googlecode.d2j.reader.MultiDexFileReader
 import com.googlecode.dex2jar.tools.BaksmaliBaseDexExceptionHandler
 import io.github.oshai.kotlinlogging.KotlinLogging
 import net.dongliu.apk.parser.ApkFile
-import net.dongliu.apk.parser.ApkParsers
 import xyz.nulldev.androidcompat.pm.toPackageInfo
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -117,8 +116,10 @@ object PackageTools {
     /** A modified version of `xyz.nulldev.androidcompat.pm.InstalledPackage.info` */
     fun getPackageInfo(apkFilePath: String): PackageInfo {
         val apk = File(apkFilePath)
-        return ApkParsers.getMetaInfo(apk).toPackageInfo(apk).apply {
-            ApkFile(apk).use { parsed ->
+        // ApkFile shares its decoded manifest between apkMeta and manifestXml.
+        // Opening a second parser reprocesses the APK even on a JAR cache hit.
+        return ApkFile(apk).use { parsed ->
+            parsed.apkMeta.toPackageInfo(apk).apply {
                 logger.trace { parsed.manifestXml }
 
                 applicationInfo.metaData =

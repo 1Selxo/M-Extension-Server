@@ -15,7 +15,7 @@ import kotlin.concurrent.withLock
  */
 internal class ExtensionInstanceCache<T>(
     private val keyOf: (ByteArray) -> String,
-    private val load: (ByteArray) -> T,
+    private val load: (data: ByteArray, key: String) -> T,
     private val dispose: (T) -> Unit,
 ) : AutoCloseable {
     data class KeyedResult<R>(
@@ -76,7 +76,7 @@ internal class ExtensionInstanceCache<T>(
             }
         }
         try {
-            val entry = Entry(load(data))
+            val entry = Entry(load(data, key))
             synchronized(cacheLock) {
                 entries[key] = entry
                 loading.remove(key)

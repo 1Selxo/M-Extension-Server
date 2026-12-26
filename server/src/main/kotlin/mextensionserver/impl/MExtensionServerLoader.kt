@@ -18,6 +18,7 @@ import java.net.URLClassLoader
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.HexFormat
 import java.util.UUID
 
 object MExtensionServerLoader {
@@ -37,7 +38,7 @@ object MExtensionServerLoader {
         val root = System.getProperty(mextensionserver.DataDirectory.ROOT_DIR_PROPERTY)
         ConvertedJarCache(
             if (root != null) File(root) else tempDir,
-            mextensionserver.BuildConfig.REVISION + if (mextensionserver.BuildConfig.IOS_RUNTIME) "-ios-dex2" else "-dex2",
+            mextensionserver.BuildConfig.CONVERSION_REVISION + if (mextensionserver.BuildConfig.IOS_RUNTIME) "-ios-dex2" else "-dex2",
         )
     }
 
@@ -149,7 +150,10 @@ object MExtensionServerLoader {
         return ExtensionInvocation(keyedResult.key, keyedResult.value)
     }
 
-    private fun loadExtension(apkData: ByteArray): LoadedExtension {
+    private fun loadExtension(
+        apkData: ByteArray,
+        apkDigest: String,
+    ): LoadedExtension {
         val tempApkFile = File(tempDir, "extension-${UUID.randomUUID()}.apk")
         val jarFile = File(tempDir, "extension-${UUID.randomUUID()}.jar")
         var classLoader: URLClassLoader? = null
@@ -178,8 +182,8 @@ object MExtensionServerLoader {
             logger.debug { "Main class for extension is $className" }
 
             // Convert to JAR, or reuse an earlier launch's conversion.
-            convertedJars.materialize(sha256(apkData), jarFile) { target ->
-                dex2jar(File(tempApkFile.absolutePath), target)
+            convertedJars.materialize(apkDigest, jarFile) { target ->
+                dex2jar(tempApkFile, target)
                 // Extract assets and resources from APK
                 Extension.extractAssetsFromApk(tempApkFile, target)
             }
@@ -228,11 +232,7 @@ object MExtensionServerLoader {
         }
     }
 
-    private fun sha256(data: ByteArray): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(data)
-            .joinToString(separator = "") { byte -> "%02x".format(byte) }
+    private fun sha256(data: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data))
 
     fun cleanupTempFiles() {
         MihonImageProxy.clear()

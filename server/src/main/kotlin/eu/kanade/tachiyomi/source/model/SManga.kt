@@ -25,6 +25,38 @@ interface SManga : Serializable {
     var readingMode: ReadingMode?
     var trackers: Map<Tracker, String>
 
+    // Keiyoushi's shared DTO mapper references these JVM types even when
+    // the source returns no links, ratings or statistics.
+    var altTitles: List<String>
+    var language: String?
+    var originalLanguage: String?
+    var rating: Rating?
+    var externalLinks: List<ExternalLink>
+    var extraInfo: List<ExtraInfo>
+    var stats: Stats
+
+    data class Rating(
+        val score: Int,
+        val votes: Int?,
+    ) : Serializable
+
+    data class ExternalLink(
+        val label: String?,
+        val url: String,
+        val language: String?,
+    ) : Serializable
+
+    data class ExtraInfo(
+        val label: String?,
+        val value: String,
+    ) : Serializable
+
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
+        val followers: Long? = null,
+    ) : Serializable
+
     enum class ContentRating {
         Everyone,
         Teen,
@@ -93,6 +125,13 @@ interface SManga : Serializable {
             other.contentRating?.let { contentRating = it }
             other.readingMode?.let { readingMode = it }
             if (other.trackers.isNotEmpty()) trackers = other.trackers
+            if (other.altTitles.isNotEmpty()) altTitles = other.altTitles
+            other.language?.let { language = it }
+            other.originalLanguage?.let { originalLanguage = it }
+            other.rating?.let { rating = it }
+            if (other.externalLinks.isNotEmpty()) externalLinks = other.externalLinks
+            if (other.extraInfo.isNotEmpty()) extraInfo = other.extraInfo
+            stats = other.stats
         } catch (_: AbstractMethodError) {
             // Legacy implementation.
         }

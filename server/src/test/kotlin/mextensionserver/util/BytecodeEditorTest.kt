@@ -1,11 +1,15 @@
 package mextensionserver.util
 
+import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
+import org.objectweb.asm.tree.ClassNode
+import org.objectweb.asm.tree.TypeInsnNode
 import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,6 +17,36 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BytecodeEditorTest {
+    @Test
+    fun `passing an optional model to an Object parameter preserves its allocation`() {
+        val jar = Files.createTempFile("optional-model", ".jar")
+        try {
+            val writer = ClassWriter(ClassWriter.COMPUTE_MAXS)
+            writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "Mapper", null, "java/lang/Object", null)
+            writer.visitMethod(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, "links", "()Ljava/util/List;", null, null).apply {
+                visitCode()
+                visitTypeInsn(Opcodes.NEW, "optional/Link")
+                visitInsn(Opcodes.DUP)
+                visitMethodInsn(Opcodes.INVOKESPECIAL, "optional/Link", "<init>", "()V", false)
+                visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Collections", "singletonList", "(Ljava/lang/Object;)Ljava/util/List;", false)
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(0, 0)
+                visitEnd()
+            }
+            writer.visitEnd()
+            writeJar(jar, mapOf("Mapper.class" to writer.toByteArray()))
+            BytecodeEditor.fixAndroidClasses(jar)
+            val node = ClassNode()
+            ZipFile(jar.toFile()).use { zip ->
+                ClassReader(zip.getInputStream(zip.getEntry("Mapper.class"))).accept(node, 0)
+            }
+            val allocation = node.methods.single().instructions.filterIsInstance<TypeInsnNode>().single()
+            assertEquals("optional/Link", allocation.desc)
+        } finally {
+            Files.deleteIfExists(jar)
+        }
+    }
+
     @Test
     fun `repairs a static call whose owner is a JVM interface`() {
         val jar = Files.createTempFile("static-interface-test", ".jar")

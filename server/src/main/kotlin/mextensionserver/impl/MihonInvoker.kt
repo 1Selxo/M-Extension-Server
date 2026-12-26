@@ -1191,6 +1191,14 @@ object MihonInvoker {
             chapter.name = name ?: ""
             chapter.date_upload = date_upload ?: 0L
             chapter.chapter_number = chapter_number ?: 0f
+            // Keiyoushi reads only getNumber when present. Its DTO distinguishes
+            // an absent number (-2) from an unknown number (-1, encoded as "nan").
+            chapter.number =
+                when {
+                    chapter_number == null || chapter_number == -2f -> null
+                    !chapter_number.isFinite() || chapter_number < 0f -> "nan"
+                    else -> chapter_number.toString().removeSuffix(".0")
+                }
             chapter.scanlator = scanlator
             MihonMetadataCache.restore(source, chapter)
         }

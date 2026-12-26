@@ -49,7 +49,10 @@ object BytecodeEditor {
             override fun map(internalName: String): String =
                 when {
                     internalName.startsWith("android/icu/") -> "com/ibm/icu/" + internalName.removePrefix("android/icu/")
-                    BuildConfig.IOS_RUNTIME && internalName == "com/squareup/zstd/okio/OkioZstd" ->
+                    // The host OkHttp classes are not themselves translated:
+                    // remap the algorithm selected by the APK as well as its
+                    // direct calls to the Okio helpers.
+                    BuildConfig.IOS_RUNTIME && (internalName == "com/squareup/zstd/okio/OkioZstd" || internalName == "okhttp3/zstd/Zstd") ->
                         "mextensionserver/util/PortableZstd"
                     else -> internalName
                 }
@@ -772,6 +775,11 @@ object BytecodeEditor {
             expectedType: String,
             expectedReturnType: String? = null,
         ): Boolean {
+            // An Object parameter (e.g. ArrayList.add) tells us nothing about
+            // the allocation. An optional API type missing from the classpath
+            // would otherwise look like a sibling of Object (both supers null)
+            // and become NEW Object followed by the original type's <init>.
+            if (expectedType == OBJECT) return false
             val expectedInfo = classInfo(expectedType) ?: return false
 
             var changed = false
