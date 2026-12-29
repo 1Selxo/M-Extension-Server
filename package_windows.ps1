@@ -120,13 +120,16 @@ Copy-Item -Path $jarFile.FullName -Destination "$bundleDir/$jarName"
 # 4c. Create launcher.bat (with console)
 $batContent = @"
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 
-REM Get the directory where this batch file is located
-set SCRIPT_DIR=%~dp0
-set JAVA=%SCRIPT_DIR%jre\bin\java.exe
-set JAR=
-for /f %%f in ('dir /b "%SCRIPT_DIR%*.jar"') do set JAR=%%f
+REM Resolve paths safely under Program Files and user-selected locations.
+set "JAVA=%~dp0jre\bin\java.exe"
+set "JAR="
+for /f "delims=" %%F in ('dir /b /a:-d "%~dp0MExtensionServer-*.jar"') do set "JAR=%~dp0%%F"
+if not defined JAR (
+  echo Server JAR not found.
+  exit /b 1
+)
 
 "%JAVA%" ^
   -Xmx512m ^
@@ -134,7 +137,7 @@ for /f %%f in ('dir /b "%SCRIPT_DIR%*.jar"') do set JAR=%%f
   --add-opens=java.base/java.util=ALL-UNNAMED ^
   --add-opens=java.base/java.lang.reflect=ALL-UNNAMED ^
   -Dapple.awt.application.name="MExtension Server" ^
-  -jar "%SCRIPT_DIR%!JAR!" ^
+  -jar "%JAR%" ^
   --ui ^
   %*
 
@@ -153,7 +156,7 @@ jarFile = ""
 
 Set folder = objFSO.GetFolder(scriptDir)
 For Each file In folder.Files
-    If LCase(objFSO.GetExtensionName(file.Name)) = "jar" Then
+    If InStr(1, file.Name, "MExtensionServer-", 1) = 1 And LCase(objFSO.GetExtensionName(file.Name)) = "jar" Then
         jarFile = file.Path
         Exit For
     End If
@@ -164,7 +167,7 @@ If jarFile = "" Then
     WScript.Quit 1
 End If
 
-cmdLine = javaExe & " -Xmx512m" & _
+cmdLine = """" & javaExe & """ -Xmx512m" & _
     " --add-opens=java.base/java.lang=ALL-UNNAMED" & _
     " --add-opens=java.base/java.util=ALL-UNNAMED" & _
     " --add-opens=java.base/java.lang.reflect=ALL-UNNAMED" & _
