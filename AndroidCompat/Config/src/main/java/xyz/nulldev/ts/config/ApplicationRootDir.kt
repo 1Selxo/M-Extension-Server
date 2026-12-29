@@ -12,9 +12,7 @@ import ca.gosyer.appdirs.AppDirs
 const val CONFIG_PREFIX = "suwayomi.tachidesk.config"
 
 val ApplicationRootDir: String
-    get(): String {
-        return System.getProperty(
-            "$CONFIG_PREFIX.server.rootDir",
-            AppDirs { appName = "Tachidesk" }.getUserDataDir(),
-        )
-    }
+    // The server sets this property before loading any source. Keep the
+    // fallback lazy so each preferences file avoids a Windows shell lookup.
+    get() = System.getProperty("$CONFIG_PREFIX.server.rootDir")
+        ?: AppDirs { appName = "Tachidesk" }.getUserDataDir()

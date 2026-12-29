@@ -21,14 +21,30 @@ internal object DataDirectory {
     fun configure(appDir: String?) {
         // An explicit property, for example from a test, wins.
         if (System.getProperty(ROOT_DIR_PROPERTY) != null) return
-        val root = appDir ?: AppDirs { appName = "MExtensionServer" }.getUserDataDir()
-        val legacyRoot = AppDirs { appName = "Tachidesk" }.getUserDataDir()
+        val root = appDir ?: userDataDir("MExtensionServer")
         try {
-            copyLegacySettings(File(legacyRoot), File(root))
+            if (!File(root, SETTINGS).exists()) {
+                val legacyRoot = userDataDir("Tachidesk")
+                copyLegacySettings(File(legacyRoot), File(root))
+            }
         } catch (error: Exception) {
-            logger.warn(error) { "Could not copy extension settings from $legacyRoot" }
+            logger.warn(error) { "Could not copy legacy extension settings into $root" }
         }
         System.setProperty(ROOT_DIR_PROPERTY, root)
+    }
+
+    // AppDirs looks up FOLDERID_LocalAppData through JNA on Windows. Use
+    // the corresponding profile path when present to avoid extracting a
+    // native library before the HTTP listener can start.
+    internal fun userDataDir(
+        name: String,
+        localAppData: String? = if (File.separatorChar == '\\') System.getenv("LOCALAPPDATA") else null,
+    ): String {
+        if (!localAppData.isNullOrBlank()) {
+            val parent = File(localAppData)
+            if (parent.isAbsolute && parent.isDirectory) return File(parent, name).path
+        }
+        return AppDirs { appName = name }.getUserDataDir()
     }
 
     /** Copies [legacyRoot]'s settings into [root] unless [root] already has some. */
