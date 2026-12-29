@@ -1,0 +1,37 @@
+name: Package macOS for v1.0.10.3
+on:
+  push:
+    branches: [codex/package-macos-v1.0.10.3]
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 08227860b48afb63143b38fbce258fdd91953d16
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: temurin
+      - name: Create the tagged Apple Silicon runtime
+        run: |
+          test "$(uname -m)" = arm64
+          bash ./build_jre.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: macOS-arm64-jre
+          path: jre
+          if-no-files-found: error
+      - name: Package the tagged application
+        run: |
+          bash ./AndroidCompat/getAndroid.sh
+          bash ./package_mac.sh
+          hdiutil verify dist/MExtensionServer.dmg
+      - uses: actions/upload-artifact@v5
+        with:
+          name: macos-bundles
+          path: dist/MExtensionServer.dmg
+          if-no-files-found: error
