@@ -54,13 +54,13 @@ echo ""
 echo "[*] Building shadow JAR..."
 ./gradlew shadowJar
 
-# Gradle leaves older release JARs alongside the current build.
+# Prefer the latest build, breaking timestamp ties by version and revision.
 JAR_FILE=""
-for candidate in server/build/"$APP_NAME"-*.jar; do
+while IFS= read -r candidate; do
   if [[ -f "$candidate" && ( -z "$JAR_FILE" || "$candidate" -nt "$JAR_FILE" ) ]]; then
     JAR_FILE="$candidate"
   fi
-done
+done < <(printf '%s\n' server/build/"$APP_NAME"-*.jar | sort -Vr)
 if [[ -z "$JAR_FILE" ]]; then
   echo "Error: JAR not found in server/build/"
   exit 1
@@ -106,20 +106,19 @@ rm -rf "$JRE_TMPDIR"
 # 3b. Copy JAR
 cp "$JAR_FILE" "$BUNDLE_DIR/$JAR_NAME"
 
-# 3c. Launcher script (bash)
-cat > "$BUNDLE_DIR/launcher.sh" << 'LAUNCHER_EOF'
-#!/bin/bash
+# 3c. Name this build's JAR explicitly so upgrades ignore older copies.
+printf '#!/bin/bash\nJAR_NAME=%q\n' "$JAR_NAME" > "$BUNDLE_DIR/launcher.sh"
+cat >> "$BUNDLE_DIR/launcher.sh" << 'LAUNCHER_EOF'
 # Resolve the bundle's real path even when symlinked
 SCRIPT_DIR="$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")"
 JAVA="$SCRIPT_DIR/jre/runtime/bin/java"
-JAR=$(ls "$SCRIPT_DIR"/*.jar | head -1)
 
 exec "$JAVA" \
   -Xmx512m \
   --add-opens=java.base/java.lang=ALL-UNNAMED \
   --add-opens=java.base/java.util=ALL-UNNAMED \
   --add-opens=java.base/java.lang.reflect=ALL-UNNAMED \
-  -jar "$JAR" \
+  -jar "$SCRIPT_DIR/$JAR_NAME" \
   --ui \
   "$@"
 LAUNCHER_EOF
