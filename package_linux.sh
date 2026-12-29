@@ -4,7 +4,7 @@
 #
 # Creates a portable .tar.gz bundle with embedded JRE.
 # Optionally creates an AppImage (requires appimagetool).
-# Optionally creates a .deb package (requires dpkg, fakeroot).
+# Optionally creates a .deb package (requires dpkg-deb).
 #
 # Usage:
 #   chmod +x package_linux.sh
@@ -39,13 +39,13 @@ done
 # Check optional tools
 if $BUILD_APPIMAGE && ! command -v appimagetool &>/dev/null; then
   echo "  [!] Warning: appimagetool not found. AppImage build will be skipped."
-  echo "      Install: https://github.com/AppImage/AppImageKit/releases"
+  echo "      Install: https://github.com/AppImage/appimagetool/releases"
   BUILD_APPIMAGE=false
 fi
 
-if $BUILD_DEB && ! command -v dpkg &>/dev/null; then
-  echo "  [!] Warning: dpkg not found. .deb build will be skipped."
-  echo "      Install: sudo apt-get install dpkg fakeroot"
+if $BUILD_DEB && ! command -v dpkg-deb &>/dev/null; then
+  echo "  [!] Warning: dpkg-deb not found. .deb build will be skipped."
+  echo "      Install: sudo apt-get install dpkg"
   BUILD_DEB=false
 fi
 
@@ -54,7 +54,13 @@ echo ""
 echo "[*] Building shadow JAR..."
 ./gradlew shadowJar
 
-JAR_FILE=$(ls server/build/${APP_NAME}-*.jar 2>/dev/null | head -1)
+# Gradle leaves older release JARs alongside the current build.
+JAR_FILE=""
+for candidate in server/build/"$APP_NAME"-*.jar; do
+  if [[ -f "$candidate" && ( -z "$JAR_FILE" || "$candidate" -nt "$JAR_FILE" ) ]]; then
+    JAR_FILE="$candidate"
+  fi
+done
 if [[ -z "$JAR_FILE" ]]; then
   echo "Error: JAR not found in server/build/"
   exit 1
@@ -104,7 +110,7 @@ cp "$JAR_FILE" "$BUNDLE_DIR/$JAR_NAME"
 cat > "$BUNDLE_DIR/launcher.sh" << 'LAUNCHER_EOF'
 #!/bin/bash
 # Resolve the bundle's real path even when symlinked
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")"
 JAVA="$SCRIPT_DIR/jre/runtime/bin/java"
 JAR=$(ls "$SCRIPT_DIR"/*.jar | head -1)
 
@@ -158,21 +164,23 @@ echo "▸ Creating .tar.gz archive…"
 tar -C "$DEST" -czf "$DEST/$BUNDLE_NAME.tar.gz" "$(basename "$BUNDLE_DIR")"
 echo "[OK] Portable archive: $DEST/$BUNDLE_NAME.tar.gz"
 
+write_desktop_entry() {
+  cat > "$1" << DESKTOP_EOF
+[Desktop Entry]
+Type=Application
+Name=MExtension Server
+Comment=Extensions Inspector
+Exec=mextensionserver
+Icon=$2
+Categories=Utility;
+Terminal=false
+DESKTOP_EOF
+}
+
 # Optional: Create AppImage
 if $BUILD_APPIMAGE; then
   echo ""
   echo "[*] Creating AppImage..."
-
-  # Install appimagetool if missing (useful for CI)
-  if ! command -v appimagetool &>/dev/null; then
-    echo "  [!] appimagetool not found. Downloading..."
-    curl -Lo appimagetool-x86_64.AppImage https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-    chmod +x appimagetool-x86_64.AppImage
-    # We use the local binary to avoid sudo issues
-    APPIMAGE_TOOL="./appimagetool-x86_64.AppImage"
-  else
-    APPIMAGE_TOOL="appimagetool"
-  fi
 
   APPIMAGE_DIR="$(mktemp -d)"
   APP_DIR="$APPIMAGE_DIR/$APP_NAME.AppDir"
@@ -180,20 +188,12 @@ if $BUILD_APPIMAGE; then
 
   # Copy bundle to AppImage structure
   cp -R "$BUNDLE_DIR"/* "$APP_DIR/"
-  ln -sf ../launcher.sh "$APP_DIR/AppRun" || true
-  cp "$BUNDLE_DIR/launcher.sh" "$APP_DIR/usr/bin/mextensionserver"
+  ln -s launcher.sh "$APP_DIR/AppRun"
+  ln -s ../../launcher.sh "$APP_DIR/usr/bin/mextensionserver"
 
-  # Desktop entry
-  cat > "$APP_DIR/usr/share/applications/$APP_NAME.desktop" << 'DESKTOP_EOF'
-[Desktop Entry]
-Type=Application
-Name=MExtension Server
-Comment=Extensions Inspector
-Exec=mextensionserver
-Icon=icon
-Categories=Utility;
-Terminal=false
-DESKTOP_EOF
+  # appimagetool discovers the desktop entry at the root of the AppDir.
+  write_desktop_entry "$APP_DIR/usr/share/applications/$APP_NAME.desktop" icon
+  ln -s "usr/share/applications/$APP_NAME.desktop" "$APP_DIR/$APP_NAME.desktop"
 
   # Copy icon
   if [[ -f "$BUNDLE_DIR/icon.png" ]]; then
@@ -202,16 +202,10 @@ DESKTOP_EOF
 
   # Create AppImage
   APPIMAGE_OUTPUT="$DEST/${APP_NAME}-x86_64.AppImage"
-  # Use ARCH=x86_64 for compatibility and ensure we don't need fuse with --appimage-extract-and-run if needed
-  # However, we installed libfuse2 so it should be fine.
-  ARCH=x86_64 $APPIMAGE_TOOL "$APP_DIR" "$APPIMAGE_OUTPUT" -n
+  ARCH=x86_64 appimagetool "$APP_DIR" "$APPIMAGE_OUTPUT" -n
   chmod +x "$APPIMAGE_OUTPUT"
 
   rm -rf "$APPIMAGE_DIR"
-  # Clean up the tool if we downloaded it
-  if [[ "$APPIMAGE_TOOL" == "./appimagetool-x86_64.AppImage" ]]; then
-    rm -f "./appimagetool-x86_64.AppImage"
-  fi
   echo "[OK] AppImage: $APPIMAGE_OUTPUT"
 fi
 
@@ -235,6 +229,8 @@ if $BUILD_DEB; then
 
   # Create symlink in /usr/bin
   ln -sf /opt/mextensionserver/launcher.sh "$DEB_DIR/usr/bin/mextensionserver"
+  mkdir -p "$DEB_DIR/usr/share/applications"
+  write_desktop_entry "$DEB_DIR/usr/share/applications/$APP_NAME.desktop" /opt/mextensionserver/icon.png
 
   # Create control file
   cat > "$DEB_DIR/DEBIAN/control" << CONTROL_EOF
@@ -261,7 +257,7 @@ POSTINST_EOF
 
   # Build .deb
   DEB_OUTPUT="$DEST/mextensionserver_${PACKAGE_VERSION}_amd64.deb"
-  fakeroot dpkg-deb --build "$DEB_DIR" "$DEB_OUTPUT"
+  dpkg-deb --root-owner-group --build "$DEB_DIR" "$DEB_OUTPUT"
 
   rm -rf "$DEB_TMPDIR"
   echo "[OK] Debian package: $DEB_OUTPUT"
