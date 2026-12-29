@@ -315,26 +315,27 @@ public class Typeface {
         AttributedString result = new AttributedString(text);
 
         int textLength = text.length();
+        if (textLength == 0) return result;
         result.addAttribute(TextAttribute.FONT, mFont, 0, textLength);
 
         int i = 0;
-        while (true) {
+        while (i < textLength) {
             int until = mFont.canDisplayUpTo(result.getIterator(), i, textLength);
             if (until == -1) break;
 
             boolean found = false;
-            // find a fallback font from `until`
-            for (int j = 0; j < mFallbackFonts.size(); ++j) {
-                int fallbackUntil = until;
-                for (; fallbackUntil < textLength; ++fallbackUntil) {
-                    if (mFont.canDisplay(text.charAt(fallbackUntil)) || !mFallbackFonts.get(j).canDisplay(text.charAt(fallbackUntil)))
-                        break;
+            // Font coverage is defined for code points. Keep both UTF-16
+            // units of a supplementary character in the same font run.
+            for (Font fallback : mFallbackFonts) {
+                int end = until;
+                while (end < textLength) {
+                    int codePoint = text.codePointAt(end);
+                    if (mFont.canDisplay(codePoint) || !fallback.canDisplay(codePoint)) break;
+                    end += Character.charCount(codePoint);
                 }
-                if (fallbackUntil > until) {
-                    // use this and advance
-                    int end = fallbackUntil >= 0 ? fallbackUntil : textLength;
-                    result.addAttribute(TextAttribute.FONT, mFallbackFonts.get(j), until, end);
-                    Log.v(TAG, String.format("Fallback: from %d to %d using %s", until, end, mFallbackFonts.get(j).getName()));
+                if (end > until) {
+                    result.addAttribute(TextAttribute.FONT, fallback, until, end);
+                    Log.v(TAG, String.format("Fallback: from %d to %d using %s", until, end, fallback.getName()));
                     i = end;
                     found = true;
                     break;
@@ -344,7 +345,7 @@ public class Typeface {
             if (found) continue;
 
             Log.w(TAG, String.format("No fallback font found at %d, skipping", until));
-            i = until + 1;
+            i = until + Character.charCount(text.codePointAt(until));
         }
 
         return result;
