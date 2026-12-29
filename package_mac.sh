@@ -81,7 +81,8 @@ jdk.unsupported.desktop,jdk.zipfs,jdk.accessibility \
   --strip-debug \
   --no-man-pages \
   --no-header-files \
-  --compress=2
+  --compress=2 \
+  --generate-cds-archive
 
 echo "  JRE size: $(du -sh "$JRE_TMPDIR" | cut -f1)"
 

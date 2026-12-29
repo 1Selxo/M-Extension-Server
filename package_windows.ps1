@@ -40,6 +40,7 @@ foreach ($tool in $tools) {
 Write-Host ""
 Write-Host "[*] Building shadow JAR..."
 & .\gradlew.bat shadowJar
+if ($LASTEXITCODE -ne 0) { throw "The server JAR build failed." }
 
 $jarFile = Get-ChildItem "server/build/${APP_NAME}-*.jar" | Select-Object -Last 1
 if (-not $jarFile) {
@@ -94,7 +95,9 @@ $modules = @(
     --strip-debug `
     --no-man-pages `
     --no-header-files `
-    --compress=2
+    --compress=2 `
+    --generate-cds-archive
+if ($LASTEXITCODE -ne 0) { throw "The bundled JRE build failed." }
 
 $jreSizeMB = [math]::Round((Get-ChildItem -Recurse $jreTmpDir | Measure-Object -Property Length -Sum).Sum / 1MB, 2)
 Write-Host "  JRE size: ${jreSizeMB} MB"
