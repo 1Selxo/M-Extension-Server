@@ -46,14 +46,6 @@ application {
     mainClass.set(MainClass)
 }
 
-sourceSets {
-    main {
-        resources {
-            srcDir("src/main/resources")
-        }
-    }
-}
-
 // Performance harness (see docs/performance.md). These source sets are never
 // part of `build`, `test` or the shadow JAR; only the perf* tasks use them.
 val perfExtension by sourceSets.creating
@@ -143,6 +135,8 @@ tasks {
                 "com/jogamp/**",
                 "jogamp/**",
                 "com/sun/jna/**",
+                "mextensionserver/DesktopLoggingConfigurator.class",
+                "META-INF/services/ch.qos.logback.classic.spi.Configurator",
             )
             // dex2jar copies methods from res/Hex.class into translated
             // extensions that use large array constants.
