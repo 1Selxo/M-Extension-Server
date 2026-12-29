@@ -127,7 +127,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: M-Extension-Server embedded iOS runtime v22
           body: |
-            Headless build of M-Extension-Server v1.0.10.2 for Mangatan's
+            Headless build of M-Extension-Server v1.0.10.3 for Mangatan's
             on-device Mihon bridge.
 
             Reduces first-request overhead and rebuilds unreadable cached

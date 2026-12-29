@@ -142,8 +142,12 @@ jobs:
       - name: Generate android.jar
         run: ./AndroidCompat/getAndroid.sh
 
-      - name: Build project (shadowJar)
-        run: ./gradlew :server:shadowJar --no-daemon --stacktrace
+      - name: Test and build the tagged server
+        run: |
+          ./gradlew :server:test :server:shadowJar --no-daemon --max-workers=2 --stacktrace
+          jars=(server/build/MExtensionServer-*.jar)
+          test "${#jars[@]}" -eq 1
+          [[ "${jars[0]}" == "server/build/MExtensionServer-$GITHUB_REF_NAME-"*.jar ]]
 
       - name: Upload Jar
         uses: actions/upload-artifact@v5
@@ -227,6 +231,10 @@ jobs:
       - name: Prepare bundle
         shell: bash
         run: |
+          # Artifact transfer does not preserve the Unix execute bit.
+          if [[ "${{ matrix.name }}" != windows-* ]]; then
+            chmod +x jre/bin/*
+          fi
           mkdir -p upload/jre
           cp server/build/*.jar upload/
           if [ -d "jre" ]; then
@@ -244,10 +252,17 @@ jobs:
           if-no-files-found: error
 
   release:
+    permissions:
+      contents: write
     name: Create GitHub Release
     needs: [build-macos, build-windows, build-linux, bundle]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs/releases
+          persist-credentials: false
+
       - name: Download macOS artifacts
         uses: actions/download-artifact@v4
         with:
@@ -306,12 +321,18 @@ jobs:
           # Default Bundles (matrix ones)
           find default -name "*-bundle.zip" -exec mv {} final/ \;
 
-          ls -la final/
+          cd final
+          for platform in windows-x64 linux-x64 macOS-arm64 macOS-x64; do
+            unzip -tq "$platform-bundle.zip"
+          done
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          body_path: ${{ hashFiles(format('docs/releases/{0}.md', github.ref_name)) != '' && format('docs/releases/{0}.md', github.ref_name) || '' }}
           files: release/final/*
           draft: false
           prerelease: false
