@@ -8,6 +8,8 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
 import mextensionserver.model.toJAnime
 import okhttp3.Headers
 import okhttp3.OkHttpClient
@@ -15,6 +17,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import java.util.concurrent.TimeoutException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,6 +73,27 @@ class AnimeSeasonsTest {
                 .sorted()
         assertEquals(listOf(17, 18), copyDefaults)
     }
+
+    @Test
+    fun `blocked hosters share a deadline and preserve completed videos in order`() =
+        runTest {
+            val stalled = CompletableDeferred<Result<List<Video>>>()
+            val ready = listOf(Video("page", "1080p", "stream"))
+            val failed = IllegalStateException("unavailable")
+            val requests =
+                listOf(
+                    stalled,
+                    CompletableDeferred(Result.success(ready)),
+                    CompletableDeferred<Result<List<Video>>>(),
+                    CompletableDeferred(Result.failure<List<Video>>(failed)),
+                )
+            val results = MihonInvoker.awaitHosters(requests, timeoutMs = 1000)
+            assertEquals(1000L, testScheduler.currentTime)
+            assertTrue(results[0].exceptionOrNull() is TimeoutException)
+            assertEquals(ready, results[1].getOrThrow())
+            assertTrue(results[2].exceptionOrNull() is TimeoutException)
+            assertEquals(failed, results[3].exceptionOrNull())
+        }
 
     @Test
     fun `hoster detection leaves old sources on the episode API`() {

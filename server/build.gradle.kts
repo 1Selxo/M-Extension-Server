@@ -28,6 +28,7 @@ dependencies {
         runtimeOnly(libs.slf4jsimple)
     }
     testImplementation(kotlin("test"))
+    testImplementation(libs.coroutines.test)
 
     // AndroidCompat
     implementation(project(":AndroidCompat"))

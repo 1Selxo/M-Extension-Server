@@ -31,9 +31,11 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import mextensionserver.model.AnimeData
@@ -74,8 +76,7 @@ object MihonInvoker {
     private const val KL_RAW_SOURCE_ID = "7433897302034602657"
     private val sourceHttpServers = ConcurrentHashMap<Long, HttpServer>()
 
-    // ponytail: one fixed budget for every hoster; make it a setting if a slow but
-    // working hoster (a FlareSolverr solve can take ~20 s) keeps getting cut off.
+    // All hosters start together and share the same response deadline.
     private const val HOSTER_TIMEOUT_MS = 30_000L
     private val context: Application
         get() = Injekt.get()
@@ -994,28 +995,29 @@ object MihonInvoker {
             // hoster stuck behind Cloudflare must not hold back the ones that work.
             val hosterScope = CoroutineScope(Dispatchers.IO)
             val results =
-                hosters
-                    .map { hoster ->
-                        hosterScope.async {
-                            runCatching {
-                                val rawVideos =
-                                    hoster.videoList
-                                        ?: source.getVideoList(hoster)
-                                val sortedVideos = with(source) { rawVideos.sortVideos() }
-                                sortedVideos.mapNotNull { video ->
-                                    if (deferResolution && !video.initialized) {
-                                        video.copy(videoTitle = formatVideoQuality(hoster.hosterName, video.quality))
-                                    } else {
-                                        resolveSingleVideo(source, hoster.hosterName, video)
+                try {
+                    val requests =
+                        hosters.map { hoster ->
+                            hosterScope.async {
+                                runCatching {
+                                    val rawVideos =
+                                        hoster.videoList
+                                            ?: source.getVideoList(hoster)
+                                    val sortedVideos = with(source) { rawVideos.sortVideos() }
+                                    sortedVideos.mapNotNull { video ->
+                                        if (deferResolution && !video.initialized) {
+                                            video.copy(videoTitle = formatVideoQuality(hoster.hosterName, video.quality))
+                                        } else {
+                                            resolveSingleVideo(source, hoster.hosterName, video)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }.map { deferred ->
-                        withTimeoutOrNull(HOSTER_TIMEOUT_MS) { deferred.await() }
-                            ?: Result.failure(TimeoutException("Hoster timed out after ${HOSTER_TIMEOUT_MS}ms"))
-                    }
-            hosterScope.cancel()
+                    awaitHosters(requests)
+                } finally {
+                    hosterScope.cancel()
+                }
             results.forEachIndexed { i, result ->
                 result.exceptionOrNull()?.let { logger.warn(it) { "Hoster ${hosters[i].hosterName} failed" } }
             }
@@ -1063,6 +1065,23 @@ object MihonInvoker {
                         it.ffmpegVideoArgs = video.ffmpegVideoArgs
                     }
                 }
+            }
+        }
+    }
+
+    internal suspend fun awaitHosters(
+        requests: List<Deferred<Result<List<Video>>>>,
+        timeoutMs: Long = HOSTER_TIMEOUT_MS,
+    ): List<Result<List<Video>>> {
+        // Timing each await separately allowed N blocked hosts to hold up a
+        // successful one for N times the budget. Keep completed results in
+        // source order, even when the first host timed out.
+        withTimeoutOrNull(timeoutMs) { requests.joinAll() }
+        return requests.map { request ->
+            if (request.isCompleted && !request.isCancelled) {
+                request.await()
+            } else {
+                Result.failure(TimeoutException("Hoster timed out after ${timeoutMs}ms"))
             }
         }
     }
