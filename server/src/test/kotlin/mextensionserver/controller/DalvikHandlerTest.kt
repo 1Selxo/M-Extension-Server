@@ -2,6 +2,7 @@ package mextensionserver.controller
 
 import eu.kanade.tachiyomi.App
 import eu.kanade.tachiyomi.network.NetworkHelper
+import mextensionserver.model.DataBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,9 +13,9 @@ class DalvikHandlerTest {
     @Test
     fun `request body overrides the fallback source header`() {
         val headers = mapOf("source-base-url" to "https://second.example")
-        val json = """{"method":"headersManga","sourceBaseUrl":"https://first.example"}"""
-        assertEquals("https://first.example", handler.requestBody(json, headers).sourceBaseUrl)
-        assertEquals("https://second.example", handler.requestBody("""{"method":"headersManga"}""", headers).sourceBaseUrl)
+        val body = DataBody(method = "headersManga", sourceBaseUrl = "https://first.example")
+        assertEquals("https://first.example", handler.requestBody(body, headers).sourceBaseUrl)
+        assertEquals("https://second.example", handler.requestBody(body.copy(sourceBaseUrl = null), headers).sourceBaseUrl)
     }
 
     @Test

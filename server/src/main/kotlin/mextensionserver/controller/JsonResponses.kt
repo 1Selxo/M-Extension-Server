@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import fi.iki.elonen.NanoHTTPD
 import mextensionserver.model.DataBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.nio.charset.Charset
 
 /** JSON plumbing shared by the request handlers. */
 internal object JsonResponses {
@@ -23,6 +26,38 @@ internal object JsonResponses {
     private val requestReader by lazy { ObjectMapper().readerFor(DataBody::class.java) }
 
     fun readDataBody(json: String): DataBody = requestReader.readValue(json)
+
+    fun readDataBody(session: NanoHTTPD.IHTTPSession): DataBody {
+        if (session.method == NanoHTTPD.Method.POST) {
+            readFixedLengthJson(session.inputStream, session.headers)?.let { return it }
+        }
+        // Preserve NanoHTTPD's handling of unframed requests and other formats.
+        val files = mutableMapOf<String, String>()
+        session.parseBody(files)
+        return readDataBody(files["postData"] ?: throw IllegalArgumentException("No JSON body"))
+    }
+
+    /**
+     * NanoHTTPD maps bodies of 1 KiB or more into a temporary file. Windows
+     * can refuse to delete it while the mapping exists. Decode the bridge's
+     * JSON in place, without buffering a second copy of an entire encoded APK.
+     * Return null without consuming input when NanoHTTPD must parse it.
+     */
+    internal fun readFixedLengthJson(
+        input: InputStream,
+        headers: Map<String, String>,
+    ): DataBody? {
+        val length = headers["content-length"]?.toLongOrNull() ?: return null
+        if (length <= 0 || "transfer-encoding" in headers) return null
+        val type = headers["content-type"]?.toMediaTypeOrNull() ?: return null
+        if (type.type != "application" || type.subtype != "json") return null
+        return RequestBodyStream(input, length).use { body ->
+            val charset = type.parameter("charset")?.let(Charset::forName) ?: Charsets.UTF_8
+            // A JSON null consumes its frame. Never ask the fallback parser
+            // to read the same length again from the following request.
+            requestReader.readValue<DataBody?>(body.reader(charset)) ?: throw IllegalArgumentException("No JSON body")
+        }
+    }
 
     /**
      * Same response as `NanoHTTPD.newFixedLengthResponse(status, mimeType, text)`

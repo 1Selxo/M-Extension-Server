@@ -20,12 +20,7 @@ class DalvikHandler {
 
     fun serve(session: NanoHTTPD.IHTTPSession): NanoHTTPD.Response =
         try {
-            // Parse JSON body first to get extension data
-            val body = mutableMapOf<String, String>()
-            session.parseBody(body)
-            val json = body["postData"] ?: throw IllegalArgumentException("No JSON body")
-
-            val dataBody = requestBody(json, session.headers)
+            val dataBody = requestBody(JsonResponses.readDataBody(session), session.headers)
 
             // NanoHTTPD lower-cases header names.
             RemoteWebViewBridge.configure(
@@ -66,10 +61,9 @@ class DalvikHandler {
     // A factory's children can share a language. Resolve the address before
     // selecting the child so its preferences and cookies go to the same source.
     internal fun requestBody(
-        json: String,
+        body: DataBody,
         headers: Map<String, String>,
     ): DataBody {
-        val body = JsonResponses.readDataBody(json)
         val baseUrl = headers[SOURCE_BASE_URL_HEADER] ?: headers["Source-Base-Url"]
         return if (body.sourceBaseUrl.isNullOrBlank() && !baseUrl.isNullOrBlank()) {
             body.copy(sourceBaseUrl = baseUrl)
