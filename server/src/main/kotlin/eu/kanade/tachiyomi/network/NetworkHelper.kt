@@ -57,6 +57,7 @@ class NetworkHelper(
         client
     }
 
+    @Volatile
     private var defaultUserAgent: String =
         System.getProperty("http.agent").takeUnless { it.isNullOrBlank() }
             ?: DEFAULT_USER_AGENT
@@ -86,6 +87,7 @@ class NetworkHelper(
 
     fun hasSolvedClearance(host: String): Boolean = solvedUserAgents.containsKey(host)
 
+    @Volatile
     private var cloudflareProxyUrl: String = ""
 
     /** URL of a FlareSolverr- / Byparr-compatible proxy, or "" to disable. */

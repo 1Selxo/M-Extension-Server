@@ -1,15 +1,18 @@
 package mextensionserver.controller
 
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import fi.iki.elonen.NanoHTTPD
 import io.github.oshai.kotlinlogging.KotlinLogging
 import mextensionserver.impl.MExtensionServerLoader
 import mextensionserver.impl.MihonInvoker
+import mextensionserver.model.DataBody
 import mextensionserver.webview.RemoteWebViewBridge
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 import xyz.nulldev.androidcompat.ToastQueue
+import java.net.URI
 import java.util.Base64
 
 class DalvikHandler {
@@ -22,7 +25,7 @@ class DalvikHandler {
             session.parseBody(body)
             val json = body["postData"] ?: throw IllegalArgumentException("No JSON body")
 
-            val dataBody = JsonResponses.readDataBody(json)
+            val dataBody = requestBody(json, session.headers)
 
             // NanoHTTPD lower-cases header names.
             RemoteWebViewBridge.configure(
@@ -32,97 +35,13 @@ class DalvikHandler {
 
             val invocation =
                 MExtensionServerLoader.invokeWithExtension(dataBody.data, dataBody.extensionId) { loadedExtension ->
-                    val selectedSource = MihonInvoker.selectSource(loadedExtension.sources, dataBody)
-                    MihonInvoker.preparePreferences(dataBody, selectedSource)
-
-                    // Get domain from source
-                    val domain =
-                        selectedSource.let { source ->
-                            try {
-                                val baseUrl = source.javaClass.getMethod("getBaseUrl").invoke(source) as String
-                                java.net.URI(baseUrl).host
-                            } catch (e: Exception) {
-                                logger.error(e) { "Error getting domain from source" }
-                                null
-                            }
-                        } ?: "localhost"
-                    val cleanDomain = domain.removePrefix("www.").removePrefix(".")
-
-                    val network =
-                        selectedSource.let { source ->
-                            when (source) {
-                                is HttpSource -> source.network
-                                is AnimeHttpSource -> source.network
-                                else -> null
-                            }
-                        }
-
-                    val ua = (session.headers["user-agent"] ?: session.headers["User-Agent"])?.trim()
-                    if (!ua.isNullOrEmpty() && !ua.startsWith("Dart/", ignoreCase = true)) {
-                        network?.setUA(ua)
-                    }
-
-                    // Intercept Cookie header and save to global cookie jar
-                    val cookies =
-                        (session.headers["cookie"] ?: session.headers["Cookie"])
-                            ?.let { cookieHeader ->
-                                cookieHeader
-                                    .split(";")
-                                    .mapNotNull { cookieStr ->
-                                        val trimmed = cookieStr.trim()
-                                        val parts = trimmed.split("=", limit = 2)
-                                        if (parts.size == 2) {
-                                            val name = parts[0].trim()
-                                            val value = parts[1].trim()
-                                            try {
-                                                Cookie
-                                                    .Builder()
-                                                    .name(name)
-                                                    .value(value)
-                                                    .domain(cleanDomain)
-                                                    .path("/")
-                                                    .build()
-                                            } catch (_: Exception) {
-                                                null
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    }.distinctBy { it.name }
-                            }?.toList()
-
-                    if (!cookies.isNullOrEmpty() && cleanDomain != "localhost") {
-                        val httpUrl =
-                            try {
-                                HttpUrl
-                                    .Builder()
-                                    .scheme("https")
-                                    .host(cleanDomain)
-                                    .build()
-                            } catch (_: Exception) {
-                                null
-                            }
-                        if (httpUrl != null) {
-                            network?.cookieJar?.addAll(httpUrl, cookies)
+                    MihonInvoker.invokeMethod(loadedExtension, dataBody) { source ->
+                        when (source) {
+                            is HttpSource -> configureNetwork(source.network, session.headers) { source.baseUrl }
+                            is AnimeHttpSource -> configureNetwork(source.network, session.headers) { source.baseUrl }
+                            else -> Unit
                         }
                     }
-
-                    val cloudflareProxy =
-                        (session.headers[CF_PROXY_HEADER] ?: session.headers["Cf-Proxy-Url"])
-                    if (cloudflareProxy != null) {
-                        network?.setCloudflareProxyUrl(cloudflareProxy)
-                    }
-
-                    val baseUrlHeader =
-                        (session.headers[SOURCE_BASE_URL_HEADER] ?: session.headers["Source-Base-Url"])
-                    val invocationBody =
-                        if (baseUrlHeader.isNullOrBlank() || !dataBody.sourceBaseUrl.isNullOrBlank()) {
-                            dataBody
-                        } else {
-                            dataBody.copy(sourceBaseUrl = baseUrlHeader)
-                        }
-
-                    MihonInvoker.invokeMethod(loadedExtension, invocationBody)
                 }
 
             // Serialize response
@@ -143,6 +62,68 @@ class DalvikHandler {
         } catch (e: Exception) {
             errorResponse(e)
         }.withQueuedToasts()
+
+    // A factory's children can share a language. Resolve the address before
+    // selecting the child so its preferences and cookies go to the same source.
+    internal fun requestBody(
+        json: String,
+        headers: Map<String, String>,
+    ): DataBody {
+        val body = JsonResponses.readDataBody(json)
+        val baseUrl = headers[SOURCE_BASE_URL_HEADER] ?: headers["Source-Base-Url"]
+        return if (body.sourceBaseUrl.isNullOrBlank() && !baseUrl.isNullOrBlank()) {
+            body.copy(sourceBaseUrl = baseUrl)
+        } else {
+            body
+        }
+    }
+
+    internal fun configureNetwork(
+        network: NetworkHelper,
+        headers: Map<String, String>,
+        baseUrl: () -> String,
+    ) {
+        (headers["user-agent"] ?: headers["User-Agent"])?.let(network::setUA)
+        // Mangatan omits this header when the user disables the proxy.
+        network.setCloudflareProxyUrl((headers[CF_PROXY_HEADER] ?: headers["Cf-Proxy-Url"]).orEmpty())
+
+        val cookieHeader = headers["cookie"] ?: headers["Cookie"] ?: return
+        if (cookieHeader.isBlank()) return
+        val domain =
+            try {
+                URI(baseUrl()).host?.removePrefix("www.")?.removePrefix(".")
+            } catch (_: Exception) {
+                null
+            }
+        if (domain.isNullOrBlank() || domain == "localhost") return
+        val cookies =
+            cookieHeader
+                .split(';')
+                .mapNotNull { cookie ->
+                    val parts = cookie.split('=', limit = 2)
+                    if (parts.size != 2) return@mapNotNull null
+                    try {
+                        Cookie
+                            .Builder()
+                            .name(parts[0].trim())
+                            .value(parts[1].trim())
+                            .domain(domain)
+                            .path("/")
+                            .build()
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                }.distinctBy { it.name }
+        if (cookies.isNotEmpty()) {
+            val url =
+                HttpUrl
+                    .Builder()
+                    .scheme("https")
+                    .host(domain)
+                    .build()
+            network.cookieJar.addAll(url, cookies)
+        }
+    }
 
     /** Headers are ASCII, so the JSON list of toasts travels as base64. */
     private fun NanoHTTPD.Response.withQueuedToasts(): NanoHTTPD.Response =

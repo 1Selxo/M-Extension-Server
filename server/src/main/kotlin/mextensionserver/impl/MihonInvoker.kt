@@ -84,28 +84,26 @@ object MihonInvoker {
     fun invokeMethod(
         loadedExtension: MExtensionServerLoader.LoadedExtension,
         data: DataBody,
+        configureSource: (Any) -> Unit = {},
     ): Any {
+        if (data.method == "extensionInfo" && loadedExtension.sources.isEmpty()) {
+            return extensionDescriptor(loadedExtension, loadedExtension.refreshFactorySources())
+        }
+        val source = selectSource(loadedExtension.sources, data)
+        // Preferences can change baseUrl. Configure the network after applying
+        // them once, using the exact instance that will receive the request.
+        preparePreferences(data, source)
+        configureSource(source)
+
         if (data.method == "extensionInfo") {
-            loadedExtension.sources.firstOrNull()?.let { source ->
-                preparePreferences(data, source)
-            }
-            return extensionDescriptor(
-                loadedExtension,
-                loadedExtension.refreshFactorySources(),
-            )
+            return extensionDescriptor(loadedExtension, loadedExtension.refreshFactorySources())
         }
         if (data.method == "sourcesManga" || data.method == "sourcesAnime") {
-            val bootstrapSource = selectSource(loadedExtension.sources, data)
-            preparePreferences(data, bootstrapSource)
             return loadedExtension.refreshFactorySources().map(::sourceDescriptor)
         }
 
-        val source = selectSource(loadedExtension.sources, data)
-
-        preparePreferences(data, source)
-
-        if (UniqueStreamCompat.supports(source, data.method)) {
-            return UniqueStreamCompat.invoke(source as AnimeHttpSource, data)
+        if (source is AnimeHttpSource && UniqueStreamCompat.supports(source, data.method)) {
+            return UniqueStreamCompat.invoke(source, data)
         }
 
         return when (data.method) {
@@ -1527,6 +1525,9 @@ object MihonInvoker {
         replacePresent: Boolean = false,
     ) {
         val preferences = data.preferences ?: return
+        // Empty lists and the bridge's routing context do not change any
+        // Android preferences. Avoid opening a settings file just for them.
+        if (preferences.all { it["key"] in BRIDGE_CONTEXT_KEYS }) return
         val sourceId =
             when (source) {
                 is eu.kanade.tachiyomi.source.Source -> source.id

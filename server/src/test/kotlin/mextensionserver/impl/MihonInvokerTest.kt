@@ -28,6 +28,7 @@ import kotlin.io.path.createTempFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class MihonInvokerTest {
@@ -306,6 +307,37 @@ class MihonInvokerTest {
         }
 
         override fun getFilterList() = FilterList()
+    }
+
+    @Test
+    fun `network setup and invocation use the same factory child when languages match`() {
+        val first = DirectHttpSource()
+        val second =
+            object : DirectHttpSource() {
+                override val id = 101L
+                override val baseUrl = "https://second.example"
+                override val supportsLatest = true
+            }
+        val extension =
+            MExtensionServerLoader.LoadedExtension(
+                initialSources = listOf(first, second),
+                packageInfo = PackageInfo(),
+                jarFile = createTempFile(prefix = "mextensionserver-test-", suffix = ".jar").toFile(),
+                classLoader = URLClassLoader(emptyArray()),
+            )
+        extension.use {
+            val request =
+                DataBody(
+                    method = "supportLatestManga",
+                    sourceBaseUrl = "https://second.example/",
+                    lang = "en",
+                    preferences = mutableListOf(mapOf("key" to "__mangatan_bridge_context__")),
+                )
+            val prepared = mutableListOf<Any>()
+            val result = MihonInvoker.invokeMethod(extension, request) { prepared += it }
+            assertSame(second, prepared.single())
+            assertEquals(true, result)
+        }
     }
 
     @Test
