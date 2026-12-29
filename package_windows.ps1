@@ -233,10 +233,16 @@ if ($BuildInstaller) {
         $bundleAbsPath = (Get-Item $bundleDir).FullName
         $distAbsPath = (Get-Item $DEST).FullName
         
+        # Use the packaged JAR version in both installer metadata and Programs and Features.
+        if ($jarName -notmatch '-v([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)-') {
+            throw "Cannot determine release version from $jarName"
+        }
+        $appVersion = $Matches[1]
+
         # Create .iss script
         $issLines = @(
             '#define MyAppName "MExtension Server"',
-            '#define MyAppVersion "1.0.0"',
+            "#define MyAppVersion `"$appVersion`"",
             '#define MyAppPublisher "kodjodevf"',
             "#define SourceDir `"$bundleAbsPath`"",
             '',
@@ -244,6 +250,7 @@ if ($BuildInstaller) {
             'AppId={{3E8F8E42-5A8C-4B1A-9E2B-8F8E8E8E8E8E}}',
             'AppName={#MyAppName}',
             'AppVersion={#MyAppVersion}',
+            'VersionInfoVersion={#MyAppVersion}',
             'AppPublisher={#MyAppPublisher}',
             'DefaultDirName={autopf}\{#MyAppName}',
             'DefaultGroupName={#MyAppName}',

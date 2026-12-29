@@ -132,6 +132,14 @@ LAUNCHER_EOF
 chmod +x "$LAUNCHER"
 
 # 4e. Info.plist
+# macOS takes three release components. The workflow run number increases
+# even on shallow checkouts where every JAR has revision r1.
+if [[ ! "$JAR_NAME" =~ -v([0-9]+\.[0-9]+\.[0-9]+)(\.[0-9]+)?- ]]; then
+  echo "Error: cannot determine release version from $JAR_NAME" >&2
+  exit 1
+fi
+SHORT_VERSION="${BASH_REMATCH[1]}"
+BUILD_VERSION="${GITHUB_RUN_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo "$SHORT_VERSION")}"
 cat > "$APP_BUNDLE/Contents/Info.plist" << PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
@@ -143,8 +151,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << PLIST_EOF
     <key>CFBundleDisplayName</key>     <string>MExtension Server</string>
     <key>CFBundleExecutable</key>      <string>${APP_NAME}</string>
     <key>CFBundlePackageType</key>     <string>APPL</string>
-    <key>CFBundleVersion</key>         <string>1.0.0</string>
-    <key>CFBundleShortVersionString</key> <string>1.0.0</string>
+    <key>CFBundleVersion</key>         <string>$BUILD_VERSION</string>
+    <key>CFBundleShortVersionString</key> <string>$SHORT_VERSION</string>
     <key>LSMinimumSystemVersion</key>  <string>11.0</string>
     <key>CFBundleIconFile</key>         <string>AppIcon</string>
     <key>NSHighResolutionCapable</key> <true/>

@@ -220,8 +220,13 @@ if $BUILD_DEB; then
   echo ""
   echo "[*] Creating .deb package..."
 
+  if [[ ! "$JAR_NAME" =~ -v([0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?)- ]]; then
+    echo "Error: cannot determine release version from $JAR_NAME" >&2
+    exit 1
+  fi
+  PACKAGE_VERSION="${BASH_REMATCH[1]}"
   DEB_TMPDIR="$(mktemp -d)"
-  DEB_DIR="$DEB_TMPDIR/mextensionserver-1.0.0"
+  DEB_DIR="$DEB_TMPDIR/mextensionserver-$PACKAGE_VERSION"
 
   mkdir -p "$DEB_DIR/DEBIAN" "$DEB_DIR/opt/mextensionserver" "$DEB_DIR/usr/bin"
 
@@ -232,9 +237,9 @@ if $BUILD_DEB; then
   ln -sf /opt/mextensionserver/launcher.sh "$DEB_DIR/usr/bin/mextensionserver"
 
   # Create control file
-  cat > "$DEB_DIR/DEBIAN/control" << 'CONTROL_EOF'
+  cat > "$DEB_DIR/DEBIAN/control" << CONTROL_EOF
 Package: mextensionserver
-Version: 1.0.0
+Version: $PACKAGE_VERSION
 Architecture: amd64
 Maintainer: kodjodevf
 Description: MExtension Server
@@ -255,7 +260,7 @@ POSTINST_EOF
   chmod +x "$DEB_DIR/DEBIAN/postinst"
 
   # Build .deb
-  DEB_OUTPUT="$DEST/mextensionserver_1.0.0_amd64.deb"
+  DEB_OUTPUT="$DEST/mextensionserver_${PACKAGE_VERSION}_amd64.deb"
   fakeroot dpkg-deb --build "$DEB_DIR" "$DEB_OUTPUT"
 
   rm -rf "$DEB_TMPDIR"
