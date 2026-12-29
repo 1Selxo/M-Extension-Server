@@ -142,6 +142,18 @@ tasks {
             // extensions that use large array constants.
             exclude { !it.isDirectory && it.path.startsWith("res/") && it.path != "res/Hex.class" }
             mergeServiceFiles()
+        } else {
+            // Typeface loads the variable fonts and derives styles in Java.
+            // AndroidCompat's wallpaper accessors return null. Keep the other
+            // Android resources, all five referenced fonts and their license.
+            exclude(
+                "font/NotoSans/NotoColorEmoji-Regular.ttf",
+                "font/NotoSans/NotoSans-Italic-VariableFont_wdth,wght.ttf",
+                "font/NotoSans/NotoSerif-Italic-VariableFont_wdth,wght.ttf",
+                "res/drawable-nodpi-v4/default_wallpaper.png",
+                "res/drawable-sw600dp-nodpi-v13/default_wallpaper.png",
+                "res/drawable-sw720dp-nodpi-v13/default_wallpaper.png",
+            )
         }
     }
 
