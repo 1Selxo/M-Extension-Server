@@ -81,7 +81,9 @@ both settings to check steady-state request costs.
   Android SDK; then run `./gradlew :server:perfFixtureApk`.
 - **Requests.** The client sends the requests Mangatan sends, with the same
   headers and gzip negotiation. That includes the stored preferences and the
-  `__mangatan_bridge_context__` entry.
+  `__mangatan_bridge_context__` entry. Image requests use the URL the
+  server returns. For this fixture, `imagePage` measures a direct upstream
+  fetch and `imagePoster` goes through the server's image proxy.
 - **Metrics.** Each endpoint reports median and p90 (nearest rank) after
   warm-up. Each fresh process reports the time from launch to a successful
   `/capabilities` response, the time from launch to the first extension

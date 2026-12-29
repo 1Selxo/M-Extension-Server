@@ -193,6 +193,7 @@ private class ServerProcess(
 private class Client(
     val port: Int,
 ) {
+    private val origin = URI("http://127.0.0.1:$port/")
     private val http =
         HttpClient
             .newBuilder()
@@ -225,7 +226,7 @@ private class Client(
 
     private fun request(path: String) =
         HttpRequest
-            .newBuilder(URI("http://127.0.0.1:$port$path"))
+            .newBuilder(origin.resolve(path))
             .timeout(Duration.ofMinutes(10))
             // The Flutter client (dart:io) always accepts gzip.
             .header("Accept-Encoding", "gzip")
@@ -432,15 +433,21 @@ private fun measureEndpoints(
     val popularBody = body("getPopularManga", preferences, mapOf("page" to 1, "search" to ""))
     val pageListBody = body("getPageList", preferences, mapOf("chapterData" to chapterData))
 
-    // Proxy tokens for the image benchmarks.
-    val posterPaths =
+    // A page can use a direct URL on the fixture's port. Stripping its
+    // origin sends /img/... to the extension server, which returns 404.
+    fun imageUrl(value: String): String {
+        require(value.startsWith("${upstream.baseUrl}/") || value.startsWith("http://127.0.0.1:${client.port}/"))
+        return value
+    }
+
+    val posterUrls =
         mapper
             .readTree(client.dalvik(popularBody).text)["mangas"]
-            .map { URI(it["thumbnail_url"].asText()).path }
-    val pagePaths =
+            .map { imageUrl(it["thumbnail_url"].asText()) }
+    val pageUrls =
         mapper
             .readTree(client.dalvik(pageListBody).text)
-            .map { URI(it["imageUrl"].asText()).path }
+            .map { imageUrl(it["imageUrl"].asText()) }
     var posterIndex = 0
     var pageIndex = 0
 
@@ -462,8 +469,8 @@ private fun measureEndpoints(
             Benchmark("getDetailsManga") { client.dalvik(body("getDetailsManga", preferences, mapOf("mangaData" to mangaData))) },
             Benchmark("getChapterList") { client.dalvik(body("getChapterList", preferences, mapOf("mangaData" to mangaData))) },
             Benchmark("getPageList") { client.dalvik(pageListBody) },
-            Benchmark("imagePage") { client.get(pagePaths[pageIndex++ % pagePaths.size]) },
-            Benchmark("imagePoster") { client.get(posterPaths[posterIndex++ % posterPaths.size]) },
+            Benchmark("imagePage") { client.get(pageUrls[pageIndex++ % pageUrls.size]) },
+            Benchmark("imagePoster") { client.get(posterUrls[posterIndex++ % posterUrls.size]) },
         ).filter { options.only == null || it.name in options.only }
 
     return benchmarks.map { benchmark ->
