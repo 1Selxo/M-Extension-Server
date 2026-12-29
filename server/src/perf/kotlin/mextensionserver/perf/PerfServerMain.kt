@@ -11,8 +11,8 @@ import kotlin.system.exitProcess
  *
  * It starts the bridge the way the iOS host does, through [EmbeddedBridge],
  * prints the port, then follows simple commands on stdin:
- * `reset` forgets loaded extensions so the next request converts the APK
- * again, and `quit` stops the process.
+ * `reset` forgets loaded extensions while retaining the disk cache.
+ * `quit` stops the process.
  */
 object PerfServerMain {
     @JvmStatic

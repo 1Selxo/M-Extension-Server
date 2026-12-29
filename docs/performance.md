@@ -1,9 +1,8 @@
 # Server performance
 
-This page covers the server performance harness, the optimizations it
-justified, and the equivalence tests that guard them. Every optimization
-here only changes speed: responses, ordering, headers and side effects are
-unchanged.
+Use the performance harness to time process startup, extension loading and
+individual requests. It can also save normalized responses for comparisons
+between builds.
 
 ## Running the harness
 
@@ -13,35 +12,62 @@ unchanged.
 ./gradlew :server:perfInt    # server JVM runs with -Xint
 ```
 
-`-Xint` is the closest desktop stand-in for the iOS runtime, which is
-OpenJDK Zero without a JIT. Read the `perfInt` numbers as "relative cost on
-iOS", not as absolute iOS timings.
+`-Xint` approximates the interpreter used by OpenJDK Zero on iOS. Use
+`perfInt` to compare relative costs. Timings on a phone will differ.
 
-Results go to `server/build/perf/results-<mode>.json`, followed by a
-Markdown table on stdout. Options (Gradle properties):
+The harness writes `server/build/perf/results-<mode>.json` and prints a
+Markdown table. The following Gradle properties control each run.
 
 | Property | Meaning | JIT default | `-Xint` default |
 |---|---|---:|---:|
 | `-Pperf.warmup=N` | unmeasured calls per endpoint | 15 | 3 |
 | `-Pperf.iterations=N` | measured calls per endpoint | 40 | 10 |
 | `-Pperf.startupRuns=N` | fresh server processes for the startup metric | 5 | 3 |
-| `-Pperf.installRuns=N` | APK conversions (first one plus later ones) | 8 | 4 |
+| `-Pperf.installRuns=N` | first conversion followed by reloads from disk | 8 | 4 |
 | `-Pperf.latencyMs=N` | fixed delay the fake upstream adds to each response | 10 | 10 |
 | `-Pperf.only=a,b` | run only the named endpoints (`startup` included) | all | all |
 | `-Pperf.dump=<dir>` | write normalized responses for diffing | off | off |
 | `-Pperf.jfr=true` | record a JFR profile of the server (1 ms sampling, stack depth 1024) | off | off |
 | `-Pperf.serverJvmArgs=a\|b` | extra JVM flags for the server process, separated by `\|` | none | none |
+| `-Pperf.serverJava=<path>` | Java executable for the child process | current JVM | current JVM |
+| `-Pperf.cachedStartup=true` | prime a converted JAR before measuring fresh processes | off | off |
 
 The harness runs against the shadow JAR, the same layout the desktop and iOS
 builds ship. Add `-PiosRuntime=true` to measure the iOS variant of the JAR.
+
+### Measuring a desktop relaunch
+
+Build the packaged runtime once. Each benchmark launches a fresh JVM per
+sample. The first benchmark starts with an empty extension cache. The
+second seeds one conversion, then reuses the same directory across process
+restarts. Each benchmark replaces `server/build/perf/results-jit.json`.
+
+```sh
+./build_jre.sh
+./gradlew :server:perfJit -Pperf.only=startup -Pperf.serverJava="$PWD/jre/bin/java"
+./gradlew :server:perfJit -Pperf.only=startup -Pperf.serverJava="$PWD/jre/bin/java" -Pperf.cachedStartup=true
+```
+
+Desktop packaging runs `jlink --generate-cds-archive` to precompute the
+JDK's shared class metadata. Pass `-Pperf.serverJvmArgs=-Xshare:off` to
+measure the same JRE with sharing disabled. Extension JARs use a separate
+per-profile cache. On Windows the executable is `jre/bin/java.exe`.
+Leave the benchmark driver on the full build JDK so it can run its local
+HTTP fixture.
+
+To compare the first-tier compiler with normal tiered compilation, repeat
+the same run with `-Pperf.serverJvmArgs=-XX:TieredStopAtLevel=1`. Also run
+the endpoint suite with `-Pperf.startupRuns=0 -Pperf.latencyMs=0` under
+both settings to check steady-state request costs.
 
 ### How it works
 
 - **Server.** A child JVM runs `PerfServerMain` (`server/src/perf`), which
   starts the server through `EmbeddedBridge.start(0, …)`, exactly as the iOS
-  bridge does. The child gets a fresh root directory on every run.
+  bridge does. The child gets a fresh root directory on every run unless
+  `cachedStartup` is enabled.
 - **Parent.** The parent JVM drives the child over stdin. `reset` clears the
-  loaded extensions so the next request has to convert the APK again.
+  loaded extensions. Converted JARs on disk survive the reset.
 - **Fake upstream.** `FakeUpstream` is a local HTTP server that adds a fixed
   delay before every response. It serves deterministic listing, details,
   300-chapter, page-list and image payloads. The harness counts upstream calls
@@ -56,23 +82,18 @@ builds ship. Add `-PiosRuntime=true` to measure the iOS variant of the JAR.
 - **Requests.** The client sends the requests Mangatan sends, with the same
   headers and gzip negotiation. That includes the stored preferences and the
   `__mangatan_bridge_context__` entry.
-- **Metrics.**
-  - Each endpoint reports median and p90 (nearest rank) after warm-up.
-  - Three cold-start metrics use fresh processes:
-    - *startup to first request*: process spawn to the first `200` from
-      `/capabilities`;
-    - *startup to first extension response*: spawn to the response of the
-      first APK request, sent right after `/capabilities` as Mangatan does;
-    - *install in a cold process*: that APK request alone.
-  - Install is the first request for a new APK (conversion plus load). The
-    first conversion in a process is reported separately from later ones.
-- **Dumps.** The dumps normalize the variable parts of a response so two
-  builds can be diffed: dates, the port, proxy tokens (renumbered in order of
-  appearance) and image bodies (replaced by SHA-256 and size).
+- **Metrics.** Each endpoint reports median and p90 (nearest rank) after
+  warm-up. Each fresh process reports the time from launch to a successful
+  `/capabilities` response, the time from launch to the first extension
+  response and the duration of that APK request alone. The first install
+  includes conversion. Later requests after a reset load the cached JAR.
+- **Dumps.** The harness removes response dates, normalizes the fixture
+  port, renumbers proxy tokens by first appearance and replaces image bodies
+  with their SHA-256 and byte count.
 
 No timing budget is hard-coded anywhere; the harness only reports numbers.
 
-## Results
+## Historical results before the persistent conversion cache
 
 **Machine:** an Apple Silicon Mac with JBR 21. It was shared with other work,
 so contention was real.

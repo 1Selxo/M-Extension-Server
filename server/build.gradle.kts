@@ -228,7 +228,8 @@ tasks {
     // Runs the harness: `./gradlew :server:perf` (both modes), or perfJit /
     // perfInt. Options: -Pperf.iterations, -Pperf.warmup, -Pperf.latencyMs,
     // -Pperf.startupRuns, -Pperf.installRuns, -Pperf.dump=<dir>, -Pperf.jfr=true,
-    // -Pperf.only=<comma-separated endpoint names>, -Pperf.serverJvmArgs=<flags separated by |>.
+    // -Pperf.only=<comma-separated endpoint names>, -Pperf.serverJava=<java executable>,
+    // -Pperf.cachedStartup=true, -Pperf.serverJvmArgs=<flags separated by |>.
     fun registerPerf(
         name: String,
         mode: String,
@@ -243,7 +244,10 @@ tasks {
         mainClass.set("mextensionserver.perf.PerfHarnessKt")
         workingDir = rootProject.projectDir
         val options =
-            listOf("iterations", "warmup", "latencyMs", "startupRuns", "installRuns", "dump", "jfr", "only", "serverJvmArgs")
+            listOf(
+                "iterations", "warmup", "latencyMs", "startupRuns", "installRuns", "dump", "jfr",
+                "only", "serverJvmArgs", "serverJava", "cachedStartup",
+            )
                 .mapNotNull { key -> providers.gradleProperty("perf.$key").orNull?.let { "--$key=$it" } }
         args(listOf("--mode=$mode", "--out=${layout.buildDirectory.dir("perf").get().asFile.path}") + options)
         outputs.upToDateWhen { false }

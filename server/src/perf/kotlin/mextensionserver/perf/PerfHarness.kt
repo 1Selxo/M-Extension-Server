@@ -40,6 +40,8 @@ private data class Options(
     val jfr: Boolean,
     val only: Set<String>?,
     val serverJvmArgs: List<String>,
+    val serverJava: String?,
+    val cachedStartup: Boolean,
 ) {
     val interpreted get() = mode == "int"
 
@@ -63,6 +65,8 @@ private data class Options(
                 installRuns = values["installRuns"]?.toInt() ?: if (interpreted) 4 else 8,
                 dump = values["dump"]?.takeIf(String::isNotBlank)?.let(::File),
                 jfr = values["jfr"]?.toBoolean() ?: false,
+                serverJava = values["serverJava"]?.takeIf(String::isNotBlank),
+                cachedStartup = values["cachedStartup"]?.toBoolean() ?: false,
                 only =
                     values["only"]
                         ?.split(',')
@@ -109,7 +113,7 @@ private class ServerProcess(
 
     init {
         val java =
-            ProcessHandle
+            options.serverJava ?: ProcessHandle
                 .current()
                 .info()
                 .command()
@@ -148,6 +152,8 @@ private class ServerProcess(
                     if (line.startsWith(PerfServerMain.PORT_PREFIX) || line == PerfServerMain.OK) lines.put(line)
                 }
             }
+            // An invalid runtime or JVM flag should fail immediately.
+            lines.put("")
         }, "server-output").apply {
             isDaemon = true
             start()
@@ -170,6 +176,7 @@ private class ServerProcess(
             val line =
                 lines.poll(10, TimeUnit.MINUTES)
                     ?: error("Server did not respond; see ${log.path}")
+            check(line.isNotEmpty()) { "Server exited before responding; see ${log.path}" }
             if (predicate(line)) return line
         }
     }
@@ -265,6 +272,10 @@ fun main(args: Array<String>) {
     )
     FakeUpstream(options.latencyMs).use { upstream ->
         val startup = measureStartup(options, upstream, apkBase64)
+        if (options.only == setOf("startup")) {
+            report(options, startup, null, emptyList())
+            return
+        }
         val root = freshRoot(options, "root-${options.mode}")
         ServerProcess(options, upstream.baseUrl, root, "server-${options.mode}.log").use { server ->
             val client = Client(server.awaitPort())
@@ -292,7 +303,7 @@ private class Startup(
     val toFirstRequest: Stats,
     /** Process spawn to the first extension response (capabilities, then the APK request). */
     val toFirstExtensionResponse: Stats,
-    /** The APK request alone, in the same cold processes. */
+    /** The APK request alone, in the same fresh processes. */
     val coldInstall: Stats,
 )
 
@@ -303,21 +314,26 @@ private fun measureStartup(
 ): Startup? {
     if (options.startupRuns <= 0 || options.only?.contains("startup") == false) return null
     val body = installBody(apkBase64)
+    // Run zero primes a real converted JAR on disk without including its
+    // conversion in the measured relaunches. Each run still starts a new JVM.
+    val sharedRoot = if (options.cachedStartup) freshRoot(options, "relaunch-${options.mode}") else null
+    val firstRun = if (sharedRoot == null) 1 else 0
     val samples =
-        (1..options.startupRuns).map { run ->
-            val root = freshRoot(options, "startup-${options.mode}")
-            ServerProcess(options, upstream.baseUrl, root, "startup-${options.mode}-$run.log").use { server ->
-                val client = Client(server.awaitPort())
-                val reply = client.get("/capabilities")
-                val toCapabilities = System.nanoTime() - server.startedAt
-                check(reply.status == 200) { "capabilities failed during startup run $run" }
-                val installStart = System.nanoTime()
-                val install = client.dalvik(body)
-                val end = System.nanoTime()
-                check(install.status == 200) { "install failed during startup run $run: ${install.status}" }
-                Triple(toCapabilities, end - server.startedAt, end - installStart)
-            }
-        }
+        (firstRun..options.startupRuns)
+            .map { run ->
+                val root = sharedRoot ?: freshRoot(options, "startup-${options.mode}")
+                ServerProcess(options, upstream.baseUrl, root, "startup-${options.mode}-$run.log").use { server ->
+                    val client = Client(server.awaitPort())
+                    val reply = client.get("/capabilities")
+                    val toCapabilities = System.nanoTime() - server.startedAt
+                    check(reply.status == 200) { "capabilities failed during startup run $run" }
+                    val installStart = System.nanoTime()
+                    val install = client.dalvik(body)
+                    val end = System.nanoTime()
+                    check(install.status == 200) { "install failed during startup run $run: ${install.status}" }
+                    Triple(toCapabilities, end - server.startedAt, end - installStart)
+                }
+            }.takeLast(options.startupRuns)
     return Startup(
         toFirstRequest = Stats(samples.map { it.first }),
         toFirstExtensionResponse = Stats(samples.map { it.second }),
@@ -331,7 +347,7 @@ private fun installBody(apkBase64: String): String =
 private class Install(
     /** The very first request: APK conversion plus first use of every server path. */
     val firstMs: Double,
-    /** Later conversions of the same APK after the loaded instance was dropped. */
+    /** Reloads of the same persisted conversion after the loaded instance was dropped. */
     val later: Stats?,
     val extensionId: String,
 )
@@ -485,8 +501,8 @@ private fun checkOk(
 
 /**
  * Writes a normalized copy of a response for byte-level equivalence checks
- * between two builds. Proxy tokens are random, so they are renumbered by
- * first appearance; the loopback port is replaced too.
+ * between two builds. Proxy tokens can include the fixture's random port.
+ * Renumber the full SHA-256 or UUID token in order of first appearance.
  */
 private fun dump(
     options: Options,
@@ -520,7 +536,7 @@ private fun dump(
 
 private fun normalize(text: String): String {
     val tokens = linkedMapOf<String, Int>()
-    return Regex("""http://127\.0\.0\.1:\d+/(image|video)/([0-9a-f-]{36})""")
+    return Regex("""http://127\.0\.0\.1:\d+/(image|video)/([0-9a-f]{64}|[0-9a-f-]{36})(?![0-9a-f-])""")
         .replace(text) { match ->
             val index = tokens.getOrPut(match.groupValues[2]) { tokens.size }
             "http://127.0.0.1:<port>/${match.groupValues[1]}/<token-$index>"
@@ -530,12 +546,15 @@ private fun normalize(text: String): String {
 private fun report(
     options: Options,
     startup: Startup?,
-    install: Install,
+    install: Install?,
     results: List<Result>,
 ) {
     val json: ObjectNode = mapper.createObjectNode()
     json.put("mode", options.mode)
     json.put("java", System.getProperty("java.version"))
+    json.put("serverJava", options.serverJava)
+    json.putArray("serverJvmArgs").also { args -> options.serverJvmArgs.forEach(args::add) }
+    json.put("cachedStartup", options.cachedStartup)
     json.put("latencyMs", options.latencyMs)
     json.put("warmup", options.warmup)
     json.put("iterations", options.iterations)
@@ -551,9 +570,11 @@ private fun report(
         json.putObject("startupToFirstExtensionResponse").putStats(it.toFirstExtensionResponse)
         json.putObject("coldInstall").putStats(it.coldInstall)
     }
-    json.putObject("install").apply {
-        put("firstMs", install.firstMs)
-        install.later?.let { putObject("later").putStats(it) }
+    if (install != null) {
+        json.putObject("install").apply {
+            put("firstMs", install.firstMs)
+            install.later?.let { putObject("later").putStats(it) }
+        }
     }
     val endpoints: ArrayNode = json.putArray("endpoints")
     results.forEach { result ->
@@ -579,9 +600,11 @@ private fun report(
             println("| %s | %.1f | %.1f | 0 | %.1f |".format(label, stats.median, stats.p90, stats.median))
         }
     }
-    println("| install, first request (single sample) | %.1f | | 0 | %.1f |".format(install.firstMs, install.firstMs))
-    install.later?.let {
-        println("| install, later conversions | %.1f | %.1f | 0 | %.1f |".format(it.median, it.p90, it.median))
+    if (install != null) {
+        println("| install, first request (single sample) | %.1f | | 0 | %.1f |".format(install.firstMs, install.firstMs))
+        install.later?.let {
+            println("| install, cached reloads | %.1f | %.1f | 0 | %.1f |".format(it.median, it.p90, it.median))
+        }
     }
     results.forEach {
         println(
