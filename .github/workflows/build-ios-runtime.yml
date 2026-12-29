@@ -29,7 +29,7 @@ permissions:
   contents: write
 
 env:
-  RUNTIME_RELEASE_TAG: ios-runtime-v21
+  RUNTIME_RELEASE_TAG: ios-runtime-v22
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx2g
 
 jobs:
@@ -125,15 +125,15 @@ jobs:
         with:
           tag_name: ${{ env.RUNTIME_RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: M-Extension-Server embedded iOS runtime v21
+          name: M-Extension-Server embedded iOS runtime v22
           body: |
             Headless build of M-Extension-Server v1.0.10.2 for Mangatan's
             on-device Mihon bridge.
 
-            Fixes crashes when extensions return external links, preserves
-            title statistics and chapter access information, and supports
-            Zstandard responses on iOS. The bridge starts faster by deferring
-            video and WebView setup until needed.
+            Reduces first-request overhead and rebuilds unreadable cached
+            extension JARs. Fixes source selection and preference updates,
+            retries failed posters, and keeps slow video hosts on a shared
+            timeout.
 
             Use SOURCE_MANIFEST.txt to identify the source commit and
             SHA256SUMS to verify the downloaded JAR.
