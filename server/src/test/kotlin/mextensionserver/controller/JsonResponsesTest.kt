@@ -12,6 +12,7 @@ import mextensionserver.model.MangaResponse
 import java.io.ByteArrayOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 
 /**
  * Equivalence tests for the JSON fast paths: they must produce exactly the
@@ -75,7 +76,7 @@ class JsonResponsesTest {
     }
 
     @Test
-    fun `shared mapper writes and reads exactly like a fresh mapper`() {
+    fun `shared response mapper writes exactly like a fresh mapper`() {
         val values: List<Any?> =
             listOf(
                 MangaResponse(
@@ -108,8 +109,11 @@ class JsonResponsesTest {
                 assertEquals(jacksonObjectMapper().writeValueAsString(value), JsonResponses.mapper.writeValueAsString(value))
             }
         }
+    }
 
-        val request =
+    @Test
+    fun `record reader accepts existing requests including nested and omitted fields`() {
+        val search =
             """
             {"method":"getSearchManga","page":2,"search":"hero","extensionId":"abc",
              "filterList":[{"name":"Status","type":"SelectFilter","stateInt":1},
@@ -120,11 +124,33 @@ class JsonResponsesTest {
              "preferences":[{"key":"pref","listPreference":{"valueIndex":1,"entryValues":["a","b"]}},
                {"key":"__mangatan_bridge_context__","sourceId":"123"}]}
             """.trimIndent()
-        repeat(2) {
-            assertEquals(
-                jacksonObjectMapper().readValue(request, DataBody::class.java),
-                JsonResponses.mapper.readValue(request, DataBody::class.java),
+        val requests =
+            listOf(
+                search,
+                """{"method":"extensionInfo","preferences":[],"data":"YXBr","unknownProperty":true}""",
+                """{"method":"getChapterList","mangaData":{"url":"/m/1","newField":"ignored"}}""",
+                """{"method":"getPageList","chapterData":{"url":"/c","date_upload":1700000000000,"chapter_number":3.5}}""",
+                """{"method":"getEpisodeList","animeData":{"url":null,"title":"夜","fetch_type":"Seasons","season_number":1.5}}""",
+                """{"method":"getVideoList","episodeData":{"episode_number":12,"fillermark":true,"preview_url":null}}""",
+                """{"method":"headersAnime","sourceId":1234,"sourceBaseUrl":"https://example.org","lang":"en","preferences":null}""",
+                """{"method":"getPopularManga","page":"1","extensionId":"abc"}""",
             )
+        val reference = jacksonObjectMapper()
+        repeat(2) {
+            for (request in requests) {
+                assertEquals(
+                    reference.readValue(request, DataBody::class.java),
+                    JsonResponses.readDataBody(request),
+                    request,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `record reader rejects requests without a method and malformed nested values`() {
+        for (request in listOf("{}", """{"method":null}""", """{"method":"getPageList","chapterData":[]}""")) {
+            assertFails { JsonResponses.readDataBody(request) }
         }
     }
 

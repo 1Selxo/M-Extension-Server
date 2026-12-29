@@ -4,25 +4,25 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import fi.iki.elonen.NanoHTTPD
+import mextensionserver.model.DataBody
 import java.io.ByteArrayInputStream
 
-/**
- * JSON plumbing shared by the request handlers.
- *
- * Both members exist for speed only; their output is byte-for-byte what the
- * handlers produced before (see JsonResponsesTest).
- */
+/** JSON plumbing shared by the request handlers. */
 internal object JsonResponses {
     /**
-     * One mapper for every request. A mapper is thread-safe once configured
-     * and keeps its (de)serializer caches; building one per request repeated
-     * Kotlin-reflection introspection of every type on every call, which is
-     * very slow on the iOS interpreter.
+     * Keep the Kotlin module on the response path. Extension-defined filter
+     * classes in particular depend on its property naming rules.
      */
     val mapper: ObjectMapper =
         jacksonObjectMapper().apply {
             configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
         }
+
+    // No Kotlin module needed to read records. This avoids introspecting
+    // every nested request type with kotlin-reflect on the first APK call.
+    private val requestReader by lazy { ObjectMapper().readerFor(DataBody::class.java) }
+
+    fun readDataBody(json: String): DataBody = requestReader.readValue(json)
 
     /**
      * Same response as `NanoHTTPD.newFixedLengthResponse(status, mimeType, text)`

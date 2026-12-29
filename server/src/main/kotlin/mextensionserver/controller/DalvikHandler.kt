@@ -6,7 +6,6 @@ import fi.iki.elonen.NanoHTTPD
 import io.github.oshai.kotlinlogging.KotlinLogging
 import mextensionserver.impl.MExtensionServerLoader
 import mextensionserver.impl.MihonInvoker
-import mextensionserver.model.DataBody
 import mextensionserver.webview.RemoteWebViewBridge
 import okhttp3.Cookie
 import okhttp3.HttpUrl
@@ -23,8 +22,7 @@ class DalvikHandler {
             session.parseBody(body)
             val json = body["postData"] ?: throw IllegalArgumentException("No JSON body")
 
-            // Deserialize DataBody
-            val dataBody = objectMapper.readValue(json, DataBody::class.java)
+            val dataBody = JsonResponses.readDataBody(json)
 
             // NanoHTTPD lower-cases header names.
             RemoteWebViewBridge.configure(

@@ -2,6 +2,9 @@ package mextensionserver.model
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 
+// Jackson reads the canonical JVM record constructors directly. All optional
+// fields must keep their null defaults because requests can omit them.
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class DataBody(
     val data: String? = null, // Base64 encoded APK data
@@ -20,6 +23,7 @@ data class DataBody(
     val lang: String? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class MangaData(
     val url: String?,
@@ -33,6 +37,7 @@ data class MangaData(
     val initialized: Boolean? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class ChapterData(
     val url: String?,
@@ -42,6 +47,7 @@ data class ChapterData(
     val scanlator: String? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class AnimeData(
     val url: String?,
@@ -58,6 +64,7 @@ data class AnimeData(
     val background_url: String? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class EpisodeData(
     val url: String?,
@@ -70,6 +77,7 @@ data class EpisodeData(
     val preview_url: String? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class JFilterList(
     val name: String?,
@@ -80,6 +88,7 @@ data class JFilterList(
     val stateSort: JSortFilter? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class JGroupFilter(
     val name: String?,
@@ -88,6 +97,7 @@ data class JGroupFilter(
     val stateInt: Int? = null,
 )
 
+@JvmRecord
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class JSortFilter(
     val ascending: Boolean?,

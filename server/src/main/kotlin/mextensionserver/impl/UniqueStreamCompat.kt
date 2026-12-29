@@ -36,7 +36,7 @@ internal object UniqueStreamCompat {
     private const val SOURCE_ID = "1915898919039572670"
     private const val PLAYER_ACTION = "uniquestream_player_ajax"
     private const val BROWSER_USER_AGENT = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/138 Mobile Safari/537.36"
-    private val objectMapper = jacksonObjectMapper()
+    private val objectMapper by lazy { jacksonObjectMapper() }
     private val playerNonceRegex = Regex(""""nonce"\s*:\s*"([^"]+)"""")
     private val masterUrlRegex = Regex("""MASTER_URL\s*=\s*["']([^"']+)""")
     private val episodeNumberRegex = Regex("""(\d+(?:\.\d+)?)""")

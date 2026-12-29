@@ -41,10 +41,11 @@ class CloudflareInterceptor(
 ) : Interceptor {
     private val logger = KotlinLogging.logger {}
 
-    private val objectMapper =
+    private val objectMapper by lazy {
         jacksonObjectMapper().apply {
             configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
         }
+    }
 
     /** Kept separate so solving never recurses back through this interceptor. */
     private val solverClient by lazy {
