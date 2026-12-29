@@ -69,6 +69,7 @@ class ConvertedJarCacheTest {
             conversions++
             jar.writeText("converted $conversions")
         }
+
         fun load() =
             ConvertedJarCache(root, "r1").load("abc", target(), convert) { file ->
                 if (file.length() == 0L) throw ClassNotFoundException("PerfFixture")
@@ -80,6 +81,28 @@ class ConvertedJarCacheTest {
         assertEquals("converted 2", load())
         assertEquals("converted 2", load())
         assertEquals(2, conversions)
+    }
+
+    @Test
+    fun `an invalid replacement fails after one attempt and leaves no broken cache entry`() {
+        val cache = ConvertedJarCache(root, "r1")
+        var conversions = 0
+        val convert = { jar: File ->
+            conversions++
+            jar.writeText("converted")
+        }
+        cache.load("abc", target(), convert) { it.readText() }
+        val cached = root.walk().single { it.name == "abc.jar" }
+        var attempts = 0
+        assertFailsWith<ClassFormatError> {
+            cache.load("abc", target(), convert) {
+                attempts++
+                throw ClassFormatError()
+            }
+        }
+        assertEquals(2, attempts)
+        assertEquals(2, conversions)
+        assertFalse(cached.exists())
     }
 
     @Test
