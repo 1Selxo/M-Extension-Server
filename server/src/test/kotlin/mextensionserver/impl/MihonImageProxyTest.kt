@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MihonImageProxyTest {
@@ -64,6 +65,32 @@ class MihonImageProxyTest {
         assertEquals(listOf("https://example.test/poster.jpg"), source.requestedUrls)
         assertEquals("image/jpeg", image.contentType)
         assertContentEquals(source.imageBytes, image.bytes)
+    }
+
+    @Test
+    fun `a temporary failure does not permanently disable a poster`() {
+        val source = TestHttpSource(pageResponseCodes = listOf(503, 200))
+        val original = "https://example.test/cover.jpg"
+        MihonImageProxy.configure(39641)
+        val url = requireNotNull(MihonImageProxy.registerPoster(source, "Title", original))
+        val token = URI(url).path.substringAfterLast('/')
+
+        assertNull(MihonImageProxy.fetch(token))
+        assertContentEquals(source.imageBytes, requireNotNull(MihonImageProxy.fetch(token)).bytes)
+        assertEquals(listOf(original, original), source.requestedUrls)
+    }
+
+    @Test
+    fun `an expired poster fallback retries the original URL`() {
+        val source = TestHttpSource(pageResponseCodes = listOf(404, 200, 403, 200))
+        val original = "https://example.test/cover.jpg"
+        val fallback = "https://fallback.test/cover.jpg"
+        MihonImageProxy.configure(39641)
+        val url = requireNotNull(MihonImageProxy.registerPoster(source, "Title", original) { _, _ -> fallback })
+        val token = URI(url).path.substringAfterLast('/')
+
+        repeat(2) { assertContentEquals(source.imageBytes, requireNotNull(MihonImageProxy.fetch(token)).bytes) }
+        assertEquals(listOf(original, fallback, fallback, original), source.requestedUrls)
     }
 
     @Test
@@ -170,6 +197,10 @@ class MihonImageProxyTest {
         MihonImageProxy.configure(39641)
         val firstPageUrl = requireNotNull(MihonImageProxy.register(TestHttpSource(), page))
         val firstPosterUrl = requireNotNull(MihonImageProxy.registerPoster(TestHttpSource(), "Title", "https://example.test/cover.jpg"))
+
+        // Saved URLs from earlier releases must retain the same token.
+        assertEquals("/image/714d0a605cd604b7eda7597cb47055ba6b6af668f8095525b62b4718865c945a", URI(firstPageUrl).path)
+        assertEquals("/image/cbbb3ca025f4b5cfce4b97d2385d12a80207c954d1fe576bef54ed8c48a4f573", URI(firstPosterUrl).path)
 
         MihonImageProxy.clear()
         MihonImageProxy.configure(45123)

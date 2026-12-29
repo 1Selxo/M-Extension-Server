@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.HexFormat
 
 /**
  * Keeps image requests inside the extension's OkHttp client.
@@ -46,7 +47,6 @@ internal object MihonImageProxy {
         val title: String,
         val originalUrl: String,
         val resolver: (OkHttpClient, String) -> String?,
-        var originalFailed: Boolean = false,
         var resolvedUrl: String? = null,
     ) : Entry
 
@@ -127,7 +127,6 @@ internal object MihonImageProxy {
                     title = title,
                     originalUrl = url,
                     resolver = resolver,
-                    originalFailed = existing?.originalFailed ?: false,
                     resolvedUrl = existing?.resolvedUrl,
                 )
         }
@@ -135,11 +134,7 @@ internal object MihonImageProxy {
         return proxyUrl(currentPort, token)
     }
 
-    private fun tokenForKey(key: String): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(key.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    private fun tokenForKey(key: String): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key.toByteArray()))
 
     fun fetch(token: String): ImageData? {
         val entry = synchronized(lock) { entriesByToken[token] } ?: return null
@@ -205,19 +200,22 @@ internal object MihonImageProxy {
             statusCode in 520..527
 
     private fun fetchPoster(entry: PosterEntry): ImageData? {
-        val shouldTryOriginal = synchronized(lock) { !entry.originalFailed }
-        if (shouldTryOriginal) {
-            fetchUrl(entry.source, entry.originalUrl)?.let { return it }
-            synchronized(lock) { entry.originalFailed = true }
+        // Cache only successful fallbacks. A transient failure otherwise
+        // disabled ordinary posters until eviction or a server restart.
+        val previous = synchronized(lock) { entry.resolvedUrl }
+        if (previous != null) {
+            fetchUrl(entry.source, previous)?.let { return it }
+            synchronized(lock) {
+                if (entry.resolvedUrl == previous) entry.resolvedUrl = null
+            }
         }
 
-        val resolvedUrl =
-            synchronized(lock) { entry.resolvedUrl }
-                ?: entry.resolver(entry.source.client, entry.title)?.also { resolved ->
-                    synchronized(lock) { entry.resolvedUrl = resolved }
-                }
-                ?: return null
-        return fetchUrl(entry.source, resolvedUrl)
+        fetchUrl(entry.source, entry.originalUrl)?.let { return it }
+        val resolved = entry.resolver(entry.source.client, entry.title) ?: return null
+        if (resolved == previous || resolved == entry.originalUrl) return null
+        val image = fetchUrl(entry.source, resolved) ?: return null
+        synchronized(lock) { entry.resolvedUrl = resolved }
+        return image
     }
 
     private fun fetchUrl(
