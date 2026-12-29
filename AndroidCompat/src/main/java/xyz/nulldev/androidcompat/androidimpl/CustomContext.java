@@ -191,8 +191,9 @@ public class CustomContext extends Context implements DIAware {
     }
 
     @Override
-    public boolean deleteSharedPreferences(String name) {
+    public synchronized boolean deleteSharedPreferences(String name) {
         JavaSharedPreferences item = (JavaSharedPreferences) prefs.remove(name);
+        if (item == null) item = new JavaSharedPreferences(name);
         return item.deleteAll();
     }
 
