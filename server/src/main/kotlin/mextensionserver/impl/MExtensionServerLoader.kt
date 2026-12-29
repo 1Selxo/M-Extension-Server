@@ -181,15 +181,16 @@ object MExtensionServerLoader {
                 }
             logger.debug { "Main class for extension is $className" }
 
-            // Convert to JAR, or reuse an earlier launch's conversion.
-            convertedJars.materialize(apkDigest, jarFile) { target ->
-                dex2jar(tempApkFile, target)
-                // Extract assets and resources from APK
-                Extension.extractAssetsFromApk(tempApkFile, target)
-            }
-
-            // Load extension sources
-            val loadedSource = loadExtensionSources(jarFile, className, tempApkFile)
+            val loadedSource =
+                convertedJars.load(
+                    apkDigest,
+                    jarFile,
+                    convert = { target ->
+                        dex2jar(tempApkFile, target)
+                        Extension.extractAssetsFromApk(tempApkFile, target)
+                    },
+                    open = { target -> loadExtensionSources(target, className, tempApkFile) },
+                )
             val extensionMainClassInstance = loadedSource.instance
             classLoader = loadedSource.classLoader
             val sourceFactory: (() -> List<Any>)? =
